@@ -1,0 +1,343 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+
+\setlist{nosep,leftmargin=*}
+\setlength{\parskip}{3pt}
+
+\title{\vspace{-1.6cm}\Large\textbf{When a Robot Breaks Down: Breakdown-Aware Observations for\\Learned Decentralized Multi-Robot Pathfinding}}
+\author{Team EnAi\\[2pt]
+Muhammed Furkan Şıhanoğlu (150220301) \quad Muhammed Abdullah Özdemir (150220340)\\Muhammed Hasan Bilal Cebeci (150220339)\\[2pt]\small YZV406E Robotics -- Project Proposal, Fall 2026}
+\date{\vspace{-1cm}}
+
+\begin{document}
+\maketitle
+
+\section{Problem Description and Primary Reference Paper}
+
+In automated warehouses, many mobile robots share the same aisles and must reach their goals without
+colliding or blocking each other. This is the multi-agent pathfinding (MAPF) problem~\cite{stern2019}, and it is
+central to large robotic warehouses~\cite{li2021lifelong}. Most MAPF solvers, including learned ones, assume that
+every robot executes its moves as planned. In practice a robot can stop unexpectedly, for example because of a
+low battery, a sensor fault or a blocked wheel. A stopped robot becomes an obstacle that was not on the map, and
+the other robots must notice it and route around it. The problem we study is \emph{how a learned, decentralized
+MAPF policy behaves when some robots break down during execution, and how it can be made robust to such
+breakdowns without retraining it from scratch.}
+
+Our primary reference paper is \textbf{MAPF-GPT} by Andreychuk et al.~\cite{mapfgpt}, published at AAAI 2025.
+MAPF-GPT treats MAPF as a sequential decision-making problem. Each robot is controlled by the same transformer
+policy, which sees only a local $11\times11$ field of view around the robot and chooses one of five actions
+(four moves or wait) at every time step. The observation is turned into 256 tokens: 121 tokens describe the
+\emph{cost-to-go} of the cells around the robot (the shortest-path distance to its goal, relative to its current
+cell), and 135 tokens describe up to 13 nearby robots (their positions, goals, last five actions and the
+``greedy'' action that most reduces the cost-to-go). The policy is trained purely by imitation learning on
+1 billion observation--action pairs generated with the centralized expert solver LaCAM~\cite{lacam,lacamstar},
+without any extra planning or communication module. The authors release three models with 2M, 6M and 85M
+parameters and show that they outperform the learned solvers DCC~\cite{dcc} and SCRIMP~\cite{scrimp} on most
+POGEMA~\cite{pogema} benchmark maps, including maps that were not used for training (Warehouse and Cities).
+
+We chose this paper because (i) it is a recent, original research paper from an approved venue on multi-robot
+coordination, one of the suggested topics; (ii) it represents a current trend in robot learning, a single
+transformer ``foundation model'' trained by imitation on expert data; and (iii) most importantly for a
+three-person student project, it has a complete open-source implementation~\cite{mapfgptcode} with released
+model weights and official support for running on Apple silicon (Section~\ref{sec:repro}). The paper has
+69 citations on Google Scholar (as of November 2026).
+
+\section{Environment, Benchmark and Dataset}
+
+We will use \textbf{POGEMA}~\cite{pogema}, the grid-based multi-agent environment and benchmark used by MAPF-GPT,
+together with the authors' official code and evaluation configurations. We use three map sets from the
+benchmark: \textbf{Random} and \textbf{Mazes} ($17\times17$ to $21\times21$, the map types the models were trained
+on) and \textbf{Warehouse} ($33\times46$, a warehouse layout from~\cite{li2021lifelong} that was not used for
+training and is the most realistic setting for our problem). The setting is the one studied in the paper:
+robots stay at their goal after reaching it, a step limit of 128 steps is used, and an episode is successful
+when all robots are at their goals. We will also use the small \textbf{Puzzles} set only for the reproduction
+check in Section~\ref{sec:repro}.
+
+We do \emph{not} need to download or generate a training dataset: we use the released pre-trained weights. To
+create the breakdown scenarios we add a thin wrapper around the POGEMA environment. At a random time step a
+chosen robot that has not yet reached its goal ``breaks'' and from then on only executes the wait action.
+We consider two breakdown types: \emph{permanent} (the robot never moves again) and \emph{temporary} (the robot
+is frozen for $d$ steps and then continues). The broken robots, their onset times and durations are sampled once
+per seed and stored, so that every method is evaluated on exactly the same breakdowns. Broken robots are always
+sampled among the robots that have not reached their goal at the onset step; if there are fewer such robots
+than required, an earlier onset step is used.
+
+A \emph{permanent} breakdown can make some goals unreachable (for example when the robot stops inside a
+one-cell corridor). Only for permanent breakdowns, we detect these cases with a breadth-first search on the map
+with the broken robots as obstacles. The affected robots stay in the simulation (they can still block others),
+but they are excluded from the success metrics and their number is reported separately. Temporary breakdowns
+never make a goal unreachable, so no robot is excluded in that case.
+
+\section{Challenges and Limitations of the Reference Paper}
+
+\begin{enumerate}
+  \item \textbf{Evaluation only under nominal execution.} All experiments in the paper assume that every robot
+  executes the action chosen by the policy at every step. Robustness to robot breakdowns or delays is not
+  studied. This is important for the warehouse application that motivates the paper: robust execution of MAPF
+  plans has been studied for classical planners~\cite{hoenig2019,atzmon2020,ma2017delay}, but not for this kind of
+  learned decentralized policy.
+  \item \textbf{The cost-to-go input ignores robots that stopped.} In the official implementation, the cost-to-go
+  values and the greedy action are computed once from the static obstacles of the map. A broken robot is
+  therefore not an obstacle in these inputs: the greedy action of a robot behind it can keep pointing through
+  the broken robot. The broken robot still appears among the ``nearby agents'' tokens, but the model has only
+  seen expert data in which every robot keeps moving toward its own goal, so this situation is out of
+  distribution for it. We expect this to cause robots to wait behind the broken robot or to block each other.
+  \item \textbf{Dependence on the expert data and no guarantees.} The authors state that MAPF-GPT has no
+  theoretical guarantees and that it is sensitive to the quality and type of the expert data
+  (Appendix~E of~\cite{mapfgpt}). Since the expert data never contains stopped robots, it is unclear whether the
+  policy can recover without new training data. The paper also shows that fine-tuning on a new problem type
+  (lifelong MAPF) improves results, which suggests that targeted fine-tuning is a possible remedy.
+\end{enumerate}
+These points matter because a single stopped robot in a narrow aisle can block many others, and a system that
+cannot handle this is not usable in a real warehouse, however good it is under nominal conditions.
+
+\section{Proposed Method and Novel Contributions}
+
+We keep the MAPF-GPT policy and its weights unchanged and modify only what the policy observes. An overview is
+given in Fig.~\ref{fig:pipeline}.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[node distance=0.7cm and 1.45cm, every node/.style={font=\small},
+  box/.style={draw, rounded corners, align=center, minimum height=0.9cm, inner sep=3pt},
+  ar/.style={-{Stealth}, thick}]
+  \node[box] (env) {POGEMA environment\\+ breakdown injection};
+  \node[box, right=of env] (det) {(M2) Breakdown\\detection};
+  \node[box, right=of det] (c2g) {(M1) Cost-to-go and greedy action\\with broken robots as obstacles};
+  \node[box, below=of c2g] (gpt) {MAPF-GPT policy\\(unchanged weights)};
+  \node[box, below=of env] (act) {Actions of all\\working robots};
+  \draw[ar] (env) -- node[above]{\footnotesize positions} (det);
+  \draw[ar] (det) -- node[above]{\footnotesize broken set} (c2g);
+  \draw[ar] (c2g) -- node[right]{\footnotesize 256 tokens} (gpt);
+  \draw[ar] (gpt) -- (act);
+  \draw[ar] (act) -- (env);
+\end{tikzpicture}
+\caption{Proposed pipeline. MAPF-GPT and its weights are not changed; M1 and M2 change only its observations.}
+\label{fig:pipeline}
+\end{figure}
+
+\textbf{(M1) Breakdown-aware cost-to-go.} When a robot is known to be broken, its cell is added to the obstacle
+map that is used to compute the cost-to-go values and the greedy action of the other robots. The working robots
+then see the broken robot like a wall and their greedy action points around it. When a temporarily broken robot
+moves again, its cell is removed from the obstacle map. No retraining is needed, because the policy already
+knows how to move around walls.
+
+\emph{Information assumption.} Each robot \emph{acts} on its local $11\times11$ observation, but in the original
+MAPF-GPT the cost-to-go values inside this window are already computed from the full static map. M1 extends
+this assumption: the set of broken robots is shared with the whole fleet (for example by a warehouse server),
+so a robot can take a breakdown outside its field of view into account. Because this is a stronger assumption,
+we also evaluate a \emph{local} variant in which a robot treats a broken robot as an obstacle only when it is
+inside its own $11\times11$ field of view. The difference between the two variants shows how much the shared
+information is worth.
+
+\emph{Expected side effect.} In M1 the broken robot looks like a wall in the cost-to-go tokens, but it still
+appears as an agent in the nearby-agents tokens. The model never saw an agent standing inside a wall during
+training, so this mismatch may limit the gain of M1. We will analyze it and, as an additional variant, also test
+removing broken robots from the nearby-agents tokens.
+
+\emph{Implementation.} In the official code the cost-to-go table is precomputed in C++ when the observation
+generator is created at the start of an episode. M1 therefore requires either rebuilding the generator when the
+set of broken robots changes or adding an update function to the C++ code. We will measure this overhead and
+report it in the runtime results.
+
+\textbf{(M2) Breakdown detection.} We consider two ways of knowing which robots are broken. In the
+\emph{reported} variant, a broken robot reports its status at the time of the breakdown, as a real robot with a
+fault detector would. In the \emph{inferred} variant, a robot is considered broken if it is not at its goal and
+has not moved for $T$ consecutive steps. The inferred variant needs no reporting, but it causes detection delay
+and false detections, for example when a working robot waits to let another robot pass. A false detection can
+also spread: if the robots behind a waiting robot also stop, they may be marked as broken too. To limit this,
+every robot that is marked as broken (correctly or not) is removed from the broken set as soon as it moves. We
+will study this trade-off by varying $T$.
+
+\textbf{(M3, optional) Fine-tuning on breakdown data.} If time allows, we will generate a small expert dataset
+with LaCAM on instances where broken robots are fixed obstacles and fine-tune the 2M model on it, following the
+fine-tuning procedure the authors used for lifelong MAPF. This part is a stretch goal and the main results do not
+depend on it.
+
+\textbf{Expected contributions.}
+\begin{itemize}
+  \item A breakdown benchmark for learned MAPF built on POGEMA (permanent and temporary breakdowns, fixed per
+  seed, with reachability checks), and a systematic evaluation of MAPF-GPT under such breakdowns.
+  \item A breakdown-aware observation (M1) that requires no retraining, and an analysis of how much of the
+  performance loss it recovers.
+  \item A comparison of reported versus inferred breakdown detection (M2), including detection delay and false
+  detections.
+\end{itemize}
+We aim to recover most of the success rate lost under breakdowns, especially on the Warehouse map, while keeping
+the runtime per step close to that of the original model.
+
+\section{Research Questions and Evaluation Plan}
+
+\begin{itemize}
+  \item \textbf{RQ1:} How much do the success rate and the sum-of-costs of MAPF-GPT degrade when some robots break
+  down, and how does this depend on the map type, the number of robots and the model size (2M, 6M)?
+  \item \textbf{RQ2:} Does the breakdown-aware cost-to-go (M1) recover this loss without retraining, and how
+  close does it get to a centralized solver that replans with full knowledge?
+  \item \textbf{RQ3:} How do the detection delay and the false detections of the inferred variant (M2) affect the
+  results compared with reported breakdowns?
+  \item \textbf{RQ4 (optional):} Does fine-tuning on breakdown data (M3) give further improvement?
+\end{itemize}
+
+\textbf{Methods compared.} (B1) the original MAPF-GPT (2M and 6M) without any change; (B2) MAPF-GPT + M1 with
+reported breakdowns shared with the fleet; (B2-local) the same, but only breakdowns inside the robot's field of
+view are used; (B3) MAPF-GPT + M1 with inferred breakdowns, $T\in\{3,5,8\}$; (B4) a centralized reference,
+LaCAM~\cite{lacam}, re-run from the current positions with broken robots as obstacles whenever the set of broken
+robots changes (a breakdown starts or a temporary breakdown ends). B4 is given only the goals that are still
+reachable, since a complete solver cannot solve an instance with an unreachable goal; robots with unreachable
+goals keep their current cell as goal. B4 uses global information and is not a decentralized competitor; it
+shows how much is achievable. B3 is also run without any breakdowns ($\rho=0$) to measure the cost of false
+detections alone.
+
+\textbf{Breakdown settings.} Fraction of broken robots $\rho\in\{0, 5\%, 10\%\}$; type permanent or temporary
+($d=20$ steps); onset time uniform in steps $[5,40]$. Robots, maps and seeds as in Table~\ref{tab:sizes}.
+
+\textbf{Metrics.} The metrics of the paper: success rate (all reachable robots at their goals) and sum-of-costs
+(SoC). Because the number of excluded robots changes with $\rho$, we report the SoC as the average cost per
+reachable robot, so that settings with different $\rho$ can be compared. In addition: the fraction of reachable
+robots that reach their goal, the number of robots that make no progress in the last 32 steps (deadlocks),
+runtime per step on our hardware, and for M2 the delay, precision and recall of breakdown detection. We report
+means with 95\% confidence intervals.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Map set & Maps $\times$ seeds & Number of robots & Role \\
+\midrule
+Random    & 32 maps $\times$ 1 & 32, 64   & in distribution \\
+Mazes     & 32 maps $\times$ 1 & 32, 48   & in distribution \\
+Warehouse & 1 map $\times$ 32   & 64, 128  & out of distribution, main setting \\
+\bottomrule
+\end{tabular}
+\caption{Planned evaluation sets (subsets of the POGEMA sets used in~\cite{mapfgpt}).}
+\label{tab:sizes}
+\end{table}
+
+\textbf{Ablations and generalization.} Removing M1 (B1 vs.\ B2), shared vs.\ local breakdown information
+(B2 vs.\ B2-local), reported vs.\ inferred detection (B2 vs.\ B3), model size (2M vs.\ 6M), permanent vs.\ temporary breakdowns, and in-distribution (Random, Mazes) vs.\
+out-of-distribution (Warehouse) maps.
+
+\section{Reproducibility and Differences from the Original Setup}
+\label{sec:repro}
+
+\textbf{Code.} We build on the official repository of the paper~\cite{mapfgptcode}
+(\url{https://github.com/CognitiveAISystems/MAPF-GPT}, MIT license), which contains the inference code, the
+observation generator, the POGEMA evaluation configurations, a LaCAM implementation and download links for the
+2M, 6M and 85M weights. We do not re-implement the method.
+
+\textbf{Hardware.} The authors trained the models on NVIDIA H100/A100 GPUs (243 hours on four H100 GPUs for the
+85M model) and evaluated them on a workstation with an RTX 3080 Ti GPU. We only have Apple silicon laptops
+(Apple M4, 16\,GB RAM). We will therefore \emph{not} retrain any model; we use the released weights and run
+inference with PyTorch on the Apple GPU (MPS), which the repository supports. Success rate and SoC do not depend
+on the hardware, but runtime does, so our runtime numbers will not be compared with those in the paper. Because
+the policy samples its actions, small differences can also come from the random number generator on a different
+device; this is why we report confidence intervals. The 85M model is used only in the reproduction check.
+
+\textbf{Baselines that differ from the paper.} The paper compares against DCC~\cite{dcc} and
+SCRIMP~\cite{scrimp}. We do not re-run them, because our research question concerns breakdowns and none of the
+methods was designed for them; re-running them would not answer RQ1--RQ3. Instead we compare the original
+MAPF-GPT with our modifications on identical breakdown scenarios, and add the centralized LaCAM replanning
+reference (B4), which is the same solver the paper used as its expert.
+
+\textbf{Side-by-side reproduction check.} Before the breakdown experiments, we will re-run the released models
+under nominal conditions and report our numbers next to the numbers published in the paper, in particular the
+success rates of MAPF-GPT-6M in Table~1 of~\cite{mapfgpt} (Random 97.6\%, Mazes 74.6\%, Warehouse 94.1\%) and
+the Puzzles results of the 2M, 6M and 85M models in its Table~6. All results of our own methods will also be
+shown side by side with the unmodified MAPF-GPT on the same seeds.
+
+\section{Team Roles and Individual Contributions}
+
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Member} & \textbf{Responsibilities} \\
+\midrule
+M. Furkan Şıhanoğlu & Installation of the official code on macOS, breakdown injection wrapper, scenario generation with fixed seeds, reachability check, experiment runner and logging. \\
+M. Abdullah Özdemir & Breakdown-aware cost-to-go (M1) in the observation generator, breakdown detection (M2) with detection metrics, result analysis and plots. \\
+M. Hasan Bilal Cebeci & Reproduction check against the paper, baselines B1 and B4 (LaCAM replanning), optional fine-tuning (M3). \\
+\bottomrule
+\end{tabularx}
+
+\vspace{3pt}
+All members will take part in running the experiments, the analysis and writing the final report and
+presentation. Each member's individual contributions will be documented in the project report.
+Planned schedule: installation, breakdown wrapper and reproduction check until the end of November; M1, M2 and
+the LaCAM reference in the first half of December; experiments and analysis before the presentations on
+30.12.2026. We will measure the runtime per episode in the first week and reduce the number of maps in
+Table~\ref{tab:sizes} if needed. The optional fine-tuning (M3) will only be started if the main experiments are
+finished on time.
+
+\vspace{4pt}
+\noindent\textit{Note: Generative AI tools were used to assist with drafting and language editing. The content
+was checked by the authors.}
+
+\newpage
+\begin{thebibliography}{99}
+\small
+
+\bibitem{mapfgpt}
+A.~Andreychuk, K.~Yakovlev, A.~Panov, and A.~Skrynnik, ``MAPF-GPT: Imitation learning for multi-agent
+pathfinding at scale,'' in \emph{Proc. AAAI Conf. Artificial Intelligence}, vol.~39, no.~22, 2025,
+pp.~23126--23134.
+
+\bibitem{mapfgptcode}
+A.~Andreychuk, K.~Yakovlev, A.~Panov, and A.~Skrynnik, ``MAPF-GPT: Official implementation,'' GitHub repository,
+2025. [Online]. Available: \url{https://github.com/CognitiveAISystems/MAPF-GPT}
+
+\bibitem{pogema}
+A.~Skrynnik, A.~Andreychuk, A.~Borzilov, A.~Chernyavskiy, K.~Yakovlev, and A.~Panov, ``POGEMA: A benchmark
+platform for cooperative multi-agent pathfinding,'' in \emph{Proc. Int. Conf. Learning Representations
+(ICLR)}, 2025.
+
+\bibitem{stern2019}
+R.~Stern \emph{et al.}, ``Multi-agent pathfinding: Definitions, variants, and benchmarks,'' in \emph{Proc.
+12th Annual Symposium on Combinatorial Search (SoCS)}, 2019, pp.~151--158.
+
+\bibitem{li2021lifelong}
+J.~Li, A.~Tinka, S.~Kiesel, J.~W.~Durham, T.~K.~S.~Kumar, and S.~Koenig, ``Lifelong multi-agent path finding in
+large-scale warehouses,'' in \emph{Proc. AAAI Conf. Artificial Intelligence}, vol.~35, 2021, pp.~11272--11281.
+
+\bibitem{lacam}
+K.~Okumura, ``LaCAM: Search-based algorithm for quick multi-agent pathfinding,'' in \emph{Proc. AAAI Conf.
+Artificial Intelligence}, vol.~37, 2023, pp.~11655--11662.
+
+\bibitem{lacamstar}
+K.~Okumura, ``Engineering LaCAM*: Towards real-time, large-scale, and near-optimal multi-agent pathfinding,'' in
+\emph{Proc. 23rd Int. Conf. Autonomous Agents and Multiagent Systems (AAMAS)}, 2024, pp.~1501--1509.
+
+\bibitem{dcc}
+Z.~Ma, Y.~Luo, and J.~Pan, ``Learning selective communication for multi-agent path finding,'' \emph{IEEE
+Robotics and Automation Letters}, vol.~7, no.~2, pp.~1455--1462, 2022.
+
+\bibitem{scrimp}
+Y.~Wang, B.~Xiang, S.~Huang, and G.~Sartoretti, ``SCRIMP: Scalable communication for reinforcement- and
+imitation-learning-based multi-agent pathfinding,'' in \emph{Proc. IEEE/RSJ Int. Conf. Intelligent Robots and
+Systems (IROS)}, 2023, pp.~9301--9308.
+
+\bibitem{hoenig2019}
+W.~Hönig, S.~Kiesel, A.~Tinka, J.~W.~Durham, and N.~Ayanian, ``Persistent and robust execution of MAPF
+schedules in warehouses,'' \emph{IEEE Robotics and Automation Letters}, vol.~4, no.~2, pp.~1125--1131, 2019.
+
+\bibitem{atzmon2020}
+D.~Atzmon, R.~Stern, A.~Felner, G.~Wagner, R.~Barták, and N.-F.~Zhou, ``Robust multi-agent path finding and
+executing,'' \emph{Journal of Artificial Intelligence Research}, vol.~67, pp.~549--579, 2020.
+
+\bibitem{ma2017delay}
+H.~Ma, T.~K.~S.~Kumar, and S.~Koenig, ``Multi-agent path finding with delay probabilities,'' in \emph{Proc.
+AAAI Conf. Artificial Intelligence}, 2017, pp.~3605--3612.
+
+\end{thebibliography}
+
+\end{document}
