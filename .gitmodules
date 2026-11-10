@@ -1,0 +1,4 @@
+[submodule "third_party/MAPF-GPT"]
+	path = third_party/MAPF-GPT
+	url = https://github.com/CognitiveAISystems/MAPF-GPT
+	ignore = untracked
