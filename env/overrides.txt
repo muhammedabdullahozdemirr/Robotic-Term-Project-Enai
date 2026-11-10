@@ -1,0 +1,2 @@
+pogema @ git+https://github.com/Cognitive-AI-Systems/pogema.git@2ed519ef630f39a25c02ea6b576ee856fa068cf6
+pogema-toolbox @ git+https://github.com/Cognitive-AI-Systems/pogema-toolbox.git@8556e1fa50d55077a4ac1ffc8a483ecffe8bf4d1
