@@ -1,0 +1,9 @@
+{"folder": "02-mazes", "model": "6M", "variant": "sequential:mps:1", "episodes": 16, "wall_s": 176.48691687500104, "s_per_episode": 11.030432304687565, "CSR": 0.75}
+{"folder": "02-mazes", "model": "6M", "variant": "batched:mps:256", "episodes": 16, "wall_s": 194.8402300000016, "s_per_episode": 12.1775143750001, "CSR": 0.5625}
+{"folder": "02-mazes", "model": "6M", "variant": "batched:mps:512", "episodes": 16, "wall_s": 199.1969756250037, "s_per_episode": 12.44981097656273, "CSR": 0.5625}
+{"folder": "02-mazes", "model": "6M", "variant": "balanced_dask:cpu:4", "episodes": 16, "wall_s": 286.1753412919934, "s_per_episode": 17.885958830749587, "CSR": 0.625}
+{"folder": "02-mazes", "model": "6M", "variant": "balanced_dask:cpu:6", "episodes": 16, "wall_s": 250.86397762500565, "s_per_episode": 15.678998601562853, "CSR": 0.625}
+{"folder": "02-mazes", "model": "6M", "variant": "balanced_dask:cpu:8", "episodes": 16, "wall_s": 224.2736220419756, "s_per_episode": 14.017101377623476, "CSR": 0.625}
+{"folder": "02-mazes", "model": "6M", "variant": "balanced_dask:cpu:10", "episodes": 16, "wall_s": 213.27271383299376, "s_per_episode": 13.32954461456211, "CSR": 0.625}
+{"folder": "02-mazes", "model": "6M", "variant": "balanced_dask:mps:2", "episodes": 16, "wall_s": 143.53688312499435, "s_per_episode": 8.971055195312147, "CSR": 0.75}
+{"folder": "02-mazes", "model": "6M", "variant": "balanced_dask:mps:4", "episodes": 16, "wall_s": 143.1787336669804, "s_per_episode": 8.948670854186275, "CSR": 0.75}
