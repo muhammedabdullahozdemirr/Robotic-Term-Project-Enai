@@ -6,15 +6,14 @@ from multiprocessing import get_context
 
 import numpy as np
 
-from enai.replay import ROOT, load_scenario, make_env
+from enai.replay import SUITES, load_scenario, make_env, out_dir
 
 R = 5
 MOVES = [(-1, 0), (1, 0), (0, -1), (0, 1)]
-OUT = ROOT / "results" / "pilot"
 
 
-def static_grid(n, seed):
-    _, obs = make_env(n, seed)
+def static_grid(sc):
+    _, obs = make_env(sc["n"], sc.get("env_seed", sc["seed"]), map_name=sc["map"])
     g = np.asarray(obs[0]["global_obstacles"], dtype=int)
     return g[R:-R, R:-R]
 
@@ -79,13 +78,14 @@ def main():
     p.add_argument("--rhos", nargs="+", default=["0.05", "0.1"])
     p.add_argument("--time_limit", type=float, default=10.0)
     p.add_argument("--workers", type=int, default=4)
+    p.add_argument("--suite", default="warehouse", choices=list(SUITES))
     a = p.parse_args()
 
-    grid = static_grid(a.agents[0], 0)
     rows, jobs = [], []
     for n in a.agents:
         for seed in range(a.seeds):
-            sc = load_scenario(n, seed)
+            sc = load_scenario(n, seed, a.suite)
+            grid = static_grid(sc)
             for rho in a.rhos:
                 inst = post_instance(sc, rho, grid)
                 unreachable = [i for s, g, i in zip(inst["starts"], inst["goals"], inst["healthy"]) if bfs(inst["grid"], s)[g] < 0]
@@ -116,16 +116,17 @@ def main():
             r["reason"] = None
         r["certified"] = r["reason"] is None
 
-    OUT.mkdir(parents=True, exist_ok=True)
-    with open(OUT / "feasibility.jsonl", "w") as f:
+    out = out_dir(a.suite)
+    out.mkdir(parents=True, exist_ok=True)
+    with open(out / "feasibility.jsonl", "w") as f:
         for r in rows:
             f.write(json.dumps(r) + "\n")
-    write_report(rows, a, wall)
+    write_report(rows, a, wall, out)
 
 
-def write_report(rows, a, wall):
+def write_report(rows, a, wall, out):
     L = ["# Pilot feasibility (Phase B)", "",
-         f"Warehouse, first {a.seeds} seeds, post-breakdown instance at t0: map + broken robot cells as obstacles,",
+         f"{a.suite.capitalize()}, first {a.seeds} seeds, post-breakdown instance at t0: map + broken robot cells as obstacles,",
          "healthy robots start at their t0 positions, goals unchanged. LaCAM (no goal reassignment), "
          f"time limit {a.time_limit:g} s, {a.workers} parallel workers. Certified = LaCAM solves all healthy robots "
          "and makespan <= 128 - t0.", "",
@@ -165,8 +166,8 @@ def write_report(rows, a, wall):
         c = Counter(v for r in rows if r["n"] == n and r["rho"] == rho for v in r["free_nbrs"])
         tot = sum(c.values())
         L.append(f"| {n} | {float(rho):.0%} | {tot} | " + " | ".join(f"{c[i]} ({c[i] / tot:.0%})" for i in range(5)) + " |")
-    L += ["", f"LaCAM total wall time: {wall / 60:.1f} min. Raw rows: `results/pilot/feasibility.jsonl`."]
-    (OUT / "feasibility.md").write_text("\n".join(L) + "\n")
+    L += ["", f"LaCAM total wall time: {wall / 60:.1f} min. Raw rows: `results/{out.name}/feasibility.jsonl`."]
+    (out / "feasibility.md").write_text("\n".join(L) + "\n")
     print("\n".join(L))
 
 

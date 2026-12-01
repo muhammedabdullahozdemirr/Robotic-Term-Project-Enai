@@ -2,7 +2,7 @@ import argparse
 import json
 import time
 
-from enai.replay import SCENARIO_DIR, load_algo, make_scenario, save_scenario
+from enai.replay import SUITES, load_algo, make_scenario, out_dir, save_scenario
 
 
 def main():
@@ -12,16 +12,17 @@ def main():
     p.add_argument("--rhos", type=float, nargs="+", default=[0.05, 0.1])
     p.add_argument("--model", default="6M")
     p.add_argument("--device", default="mps")
+    p.add_argument("--suite", default="warehouse", choices=list(SUITES))
     a = p.parse_args()
 
     algo = load_algo(a.model, a.device)
-    log = SCENARIO_DIR / "index.jsonl"
+    log = out_dir(a.suite) / "scenarios" / "index.jsonl"
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text("")
     for n in a.agents:
         for seed in range(a.seeds):
             t = time.perf_counter()
-            sc = make_scenario(algo, n, seed, a.rhos, a.model)
+            sc = make_scenario(algo, n, seed, a.rhos, a.model, a.suite)
             save_scenario(sc)
             row = dict(n=n, seed=seed, t0=sc["t0"], eligible=len(sc["eligible"]),
                        broken={k: len(v) for k, v in sc["broken"].items()}, shortfall=sc["shortfall"],

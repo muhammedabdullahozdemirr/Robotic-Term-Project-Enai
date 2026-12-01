@@ -15,6 +15,10 @@ MAX_STEPS = 128
 ONSET = (5, 40)
 WAIT = 0
 SCENARIO_DIR = ROOT / "results" / "pilot" / "scenarios"
+SUITES = {
+    "warehouse": dict(out="pilot", map=lambda i: MAP_NAME, env_seed=lambda i: i),
+    "mazes": dict(out="pilot_mazes", map=lambda i: f"validation-mazes-seed-{i:03d}", env_seed=lambda i: 0),
+}
 
 _maps_registered = False
 
@@ -23,12 +27,16 @@ def reseed_for(n, seed):
     return int(np.random.SeedSequence([seed, n, 2026]).generate_state(1)[0])
 
 
-def make_env(n, seed, max_steps=MAX_STEPS):
+def out_dir(suite="warehouse"):
+    return ROOT / "results" / SUITES[suite]["out"]
+
+
+def make_env(n, seed, max_steps=MAX_STEPS, map_name=MAP_NAME):
     global _maps_registered
     if not _maps_registered:
         register_maps()
         _maps_registered = True
-    cfg = Environment(observation_type="MAPF", on_target="nothing", map_name=MAP_NAME, max_episode_steps=max_steps,
+    cfg = Environment(observation_type="MAPF", on_target="nothing", map_name=map_name, max_episode_steps=max_steps,
                       num_agents=n, seed=seed, obs_radius=5, collision_system="soft")
     env = create_eval_env(cfg)
     obs, _ = env.reset(seed=seed)
@@ -53,9 +61,9 @@ def tokens_hash(inputs):
     return hashlib.sha1(np.asarray(inputs, dtype=np.int16).tobytes()).hexdigest()[:16]
 
 
-def reference_run(algo, n, seed, t0):
+def reference_run(algo, n, seed, t0, map_name=MAP_NAME):
     algo.reset_states()
-    env, obs = make_env(n, seed)
+    env, obs = make_env(n, seed, map_name=map_name)
     pos, acts, hashes = [positions(obs)], [], []
     for _ in range(t0):
         inputs = algo._prepare_inputs(0, obs)
@@ -68,10 +76,11 @@ def reference_run(algo, n, seed, t0):
     return dict(positions=pos, actions=acts, obs_hashes=hashes, goals=goals(obs))
 
 
-def make_scenario(algo, n, seed, rhos, model="6M"):
+def make_scenario(algo, n, seed, rhos, model="6M", suite="warehouse"):
     rng = np.random.default_rng([seed, n, 406])
     t0 = int(rng.integers(ONSET[0], ONSET[1] + 1))
-    ref = reference_run(algo, n, seed, t0)
+    map_name, env_seed = SUITES[suite]["map"](seed), SUITES[suite]["env_seed"](seed)
+    ref = reference_run(algo, n, env_seed, t0, map_name)
     at_t0, gl = ref["positions"][t0], ref["goals"]
     eligible = [i for i in range(n) if at_t0[i] != gl[i]]
     order = [eligible[i] for i in rng.permutation(len(eligible))]
@@ -81,23 +90,24 @@ def make_scenario(algo, n, seed, rhos, model="6M"):
         broken[str(rho)] = sorted(order[:k])
         if len(eligible) < k:
             short[str(rho)] = dict(wanted=k, got=len(eligible))
-    return dict(map=MAP_NAME, model=model, n=n, seed=seed, t0=t0, reseed=reseed_for(n, seed), max_steps=MAX_STEPS,
+    return dict(suite=suite, map=map_name, env_seed=env_seed, model=model, n=n, seed=seed, t0=t0,
+                reseed=reseed_for(n, seed), max_steps=MAX_STEPS,
                 eligible=eligible, broken=broken, shortfall=short, **ref)
 
 
-def scenario_path(n, seed):
-    return SCENARIO_DIR / f"N{n}_seed{seed:03d}.json"
+def scenario_path(n, seed, suite="warehouse"):
+    return out_dir(suite) / "scenarios" / f"N{n}_seed{seed:03d}.json"
 
 
 def save_scenario(sc, path=None):
-    path = Path(path or scenario_path(sc["n"], sc["seed"]))
+    path = Path(path or scenario_path(sc["n"], sc["seed"], sc.get("suite", "warehouse")))
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(sc))
     return path
 
 
-def load_scenario(n, seed):
-    sc = json.loads(scenario_path(n, seed).read_text())
+def load_scenario(n, seed, suite="warehouse"):
+    sc = json.loads(scenario_path(n, seed, suite).read_text())
     sc["positions"] = [[tuple(p) for p in step] for step in sc["positions"]]
     sc["goals"] = [tuple(g) for g in sc["goals"]]
     return sc
@@ -107,7 +117,7 @@ def continuation(algo, sc, broken, on_t0=None, step_hook=None):
     n, t0 = sc["n"], sc["t0"]
     broken = set(broken)
     algo.reset_states()
-    env, obs = make_env(n, sc["seed"], sc["max_steps"])
+    env, obs = make_env(n, sc.get("env_seed", sc["seed"]), sc["max_steps"], sc.get("map", MAP_NAME))
     assert positions(obs) == sc["positions"][0]
     for t in range(t0):
         inputs = algo._prepare_inputs(0, obs)
