@@ -12,7 +12,7 @@ def main():
     for n, seed in CASES:
         saved = load_scenario(n, seed)
         again = make_scenario(algo, n, seed, [0.05, 0.1])
-        same = again["actions"] == saved["actions"] and [[tuple(p) for p in s] for s in again["positions"]] == saved["positions"]
+        same = again["reseed"] == saved["reseed"] and again["actions"] == saved["actions"] and [[tuple(p) for p in s] for s in again["positions"]] == saved["positions"]
         out["reference"].append(dict(n=n, seed=seed, t0=saved["t0"], same_as_file=same))
         for rho in ("0.05", "0.1"):
             runs = []

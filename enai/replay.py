@@ -13,11 +13,14 @@ from mapf_gpt.inference import MAPFGPTInference, MAPFGPTInferenceConfig
 MAP_NAME = "wfi_warehouse"
 MAX_STEPS = 128
 ONSET = (5, 40)
-RESEED = 2026
 WAIT = 0
 SCENARIO_DIR = ROOT / "results" / "pilot" / "scenarios"
 
 _maps_registered = False
+
+
+def reseed_for(n, seed):
+    return int(np.random.SeedSequence([seed, n, 2026]).generate_state(1)[0])
 
 
 def make_env(n, seed, max_steps=MAX_STEPS):
@@ -78,7 +81,7 @@ def make_scenario(algo, n, seed, rhos, model="6M"):
         broken[str(rho)] = sorted(order[:k])
         if len(eligible) < k:
             short[str(rho)] = dict(wanted=k, got=len(eligible))
-    return dict(map=MAP_NAME, model=model, n=n, seed=seed, t0=t0, reseed=RESEED, max_steps=MAX_STEPS,
+    return dict(map=MAP_NAME, model=model, n=n, seed=seed, t0=t0, reseed=reseed_for(n, seed), max_steps=MAX_STEPS,
                 eligible=eligible, broken=broken, shortfall=short, **ref)
 
 
