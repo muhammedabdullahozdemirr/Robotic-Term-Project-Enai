@@ -118,13 +118,15 @@ def continuation(algo, sc, broken, on_t0=None, step_hook=None):
         assert positions(obs) == sc["positions"][t + 1], f"position mismatch at t={t + 1}"
 
     algo.torch_generator.manual_seed(sc["reseed"])
+    prepare = None
     if on_t0 is not None:
-        on_t0(algo, env, obs, sc, broken)
+        prepare = on_t0(algo, obs, sc, broken)
+    prepare = prepare or (lambda al, ob: al._prepare_inputs(0, ob))
     gl = goals(obs)
     traj = dict(positions=[positions(obs)], chosen=[], applied=[], executed=[])
     healthy = [i for i in range(n) if i not in broken]
     for t in range(t0, sc["max_steps"]):
-        inputs = algo._prepare_inputs(0, obs)
+        inputs = prepare(algo, obs)
         if step_hook is not None:
             step_hook(t, inputs, algo)
         chosen = [int(x) for x in algo._forward_batch(inputs)]
@@ -139,4 +141,5 @@ def continuation(algo, sc, broken, on_t0=None, step_hook=None):
         if all(traj["positions"][-1][i] == gl[i] for i in healthy) or all(trunc):
             break
     traj["goals"] = gl
+    traj["obstacles"] = np.asarray(obs[0]["global_obstacles"], dtype=int)
     return traj

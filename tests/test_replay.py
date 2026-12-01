@@ -59,3 +59,17 @@ def test_broken_history_is_wait_for_neighbors(run):
                 assert hist[-min(k, HIST):] == [WAIT_TOKEN] * min(k, HIST)
                 checked += 1
     assert checked > 0
+
+
+def test_m1_without_breakdowns_matches_b1():
+    from enai.m1 import m1_rough
+    from enai.replay import load_scenario, tokens_hash
+    algo = load_algo()
+    sc = load_scenario(64, 1)
+    runs = []
+    for hook in (None, m1_rough):
+        seen = []
+        tr = continuation(algo, sc, [], on_t0=hook, step_hook=lambda t, inputs, _: seen.append(tokens_hash(inputs)))
+        runs.append((seen, tr["positions"]))
+    assert runs[0][0] == runs[1][0]
+    assert runs[0][1] == runs[1][1]
