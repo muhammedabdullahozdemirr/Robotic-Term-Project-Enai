@@ -1,0 +1,35 @@
+import argparse
+import json
+import time
+
+from enai.replay import SCENARIO_DIR, load_algo, make_scenario, save_scenario
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--agents", type=int, nargs="+", default=[64, 128])
+    p.add_argument("--seeds", type=int, default=32)
+    p.add_argument("--rhos", type=float, nargs="+", default=[0.05, 0.1])
+    p.add_argument("--model", default="6M")
+    p.add_argument("--device", default="mps")
+    a = p.parse_args()
+
+    algo = load_algo(a.model, a.device)
+    log = SCENARIO_DIR / "index.jsonl"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text("")
+    for n in a.agents:
+        for seed in range(a.seeds):
+            t = time.perf_counter()
+            sc = make_scenario(algo, n, seed, a.rhos, a.model)
+            save_scenario(sc)
+            row = dict(n=n, seed=seed, t0=sc["t0"], eligible=len(sc["eligible"]),
+                       broken={k: len(v) for k, v in sc["broken"].items()}, shortfall=sc["shortfall"],
+                       wall_s=round(time.perf_counter() - t, 2))
+            with open(log, "a") as f:
+                f.write(json.dumps(row) + "\n")
+            print(json.dumps(row), flush=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,139 @@
+import hashlib
+import json
+from pathlib import Path
+
+import numpy as np
+
+from enai.upstream import ROOT, register_maps, weights_path
+
+from pogema_toolbox.create_env import Environment
+from experiment_setup.create_env import create_eval_env
+from mapf_gpt.inference import MAPFGPTInference, MAPFGPTInferenceConfig
+
+MAP_NAME = "wfi_warehouse"
+MAX_STEPS = 128
+ONSET = (5, 40)
+RESEED = 2026
+WAIT = 0
+SCENARIO_DIR = ROOT / "results" / "pilot" / "scenarios"
+
+_maps_registered = False
+
+
+def make_env(n, seed, max_steps=MAX_STEPS):
+    global _maps_registered
+    if not _maps_registered:
+        register_maps()
+        _maps_registered = True
+    cfg = Environment(observation_type="MAPF", on_target="nothing", map_name=MAP_NAME, max_episode_steps=max_steps,
+                      num_agents=n, seed=seed, obs_radius=5, collision_system="soft")
+    env = create_eval_env(cfg)
+    obs, _ = env.reset(seed=seed)
+    return env, obs
+
+
+def load_algo(model="6M", device="mps"):
+    algo = MAPFGPTInference(MAPFGPTInferenceConfig(path_to_weights=weights_path(model), device=device))
+    algo._build_cpp()
+    return algo
+
+
+def positions(obs):
+    return [tuple(int(v) for v in o["global_xy"]) for o in obs]
+
+
+def goals(obs):
+    return [tuple(int(v) for v in o["global_target_xy"]) for o in obs]
+
+
+def tokens_hash(inputs):
+    return hashlib.sha1(np.asarray(inputs, dtype=np.int16).tobytes()).hexdigest()[:16]
+
+
+def reference_run(algo, n, seed, t0):
+    algo.reset_states()
+    env, obs = make_env(n, seed)
+    pos, acts, hashes = [positions(obs)], [], []
+    for _ in range(t0):
+        inputs = algo._prepare_inputs(0, obs)
+        hashes.append(tokens_hash(inputs))
+        a = [int(x) for x in algo._forward_batch(inputs)]
+        algo._last_actions[0] = list(a)
+        acts.append(list(a))
+        obs, *_ = env.step(list(a))
+        pos.append(positions(obs))
+    return dict(positions=pos, actions=acts, obs_hashes=hashes, goals=goals(obs))
+
+
+def make_scenario(algo, n, seed, rhos, model="6M"):
+    rng = np.random.default_rng([seed, n, 406])
+    t0 = int(rng.integers(ONSET[0], ONSET[1] + 1))
+    ref = reference_run(algo, n, seed, t0)
+    at_t0, gl = ref["positions"][t0], ref["goals"]
+    eligible = [i for i in range(n) if at_t0[i] != gl[i]]
+    order = [eligible[i] for i in rng.permutation(len(eligible))]
+    broken, short = {}, {}
+    for rho in rhos:
+        k = int(round(rho * n))
+        broken[str(rho)] = sorted(order[:k])
+        if len(eligible) < k:
+            short[str(rho)] = dict(wanted=k, got=len(eligible))
+    return dict(map=MAP_NAME, model=model, n=n, seed=seed, t0=t0, reseed=RESEED, max_steps=MAX_STEPS,
+                eligible=eligible, broken=broken, shortfall=short, **ref)
+
+
+def scenario_path(n, seed):
+    return SCENARIO_DIR / f"N{n}_seed{seed:03d}.json"
+
+
+def save_scenario(sc, path=None):
+    path = Path(path or scenario_path(sc["n"], sc["seed"]))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(sc))
+    return path
+
+
+def load_scenario(n, seed):
+    sc = json.loads(scenario_path(n, seed).read_text())
+    sc["positions"] = [[tuple(p) for p in step] for step in sc["positions"]]
+    sc["goals"] = [tuple(g) for g in sc["goals"]]
+    return sc
+
+
+def continuation(algo, sc, broken, on_t0=None, step_hook=None):
+    n, t0 = sc["n"], sc["t0"]
+    broken = set(broken)
+    algo.reset_states()
+    env, obs = make_env(n, sc["seed"], sc["max_steps"])
+    assert positions(obs) == sc["positions"][0]
+    for t in range(t0):
+        inputs = algo._prepare_inputs(0, obs)
+        assert tokens_hash(inputs) == sc["obs_hashes"][t], f"obs mismatch at t={t}"
+        a = sc["actions"][t]
+        algo._last_actions[0] = list(a)
+        obs, *_ = env.step(list(a))
+        assert positions(obs) == sc["positions"][t + 1], f"position mismatch at t={t + 1}"
+
+    algo.torch_generator.manual_seed(sc["reseed"])
+    if on_t0 is not None:
+        on_t0(algo, env, obs, sc, broken)
+    gl = goals(obs)
+    traj = dict(positions=[positions(obs)], chosen=[], applied=[], executed=[])
+    healthy = [i for i in range(n) if i not in broken]
+    for t in range(t0, sc["max_steps"]):
+        inputs = algo._prepare_inputs(0, obs)
+        if step_hook is not None:
+            step_hook(t, inputs, algo)
+        chosen = [int(x) for x in algo._forward_batch(inputs)]
+        applied = [WAIT if i in broken else c for i, c in enumerate(chosen)]
+        algo._last_actions[0] = list(applied)
+        executed = list(applied)
+        obs, _, term, trunc, _ = env.step(executed)
+        traj["chosen"].append(chosen)
+        traj["applied"].append(applied)
+        traj["executed"].append(executed)
+        traj["positions"].append(positions(obs))
+        if all(traj["positions"][-1][i] == gl[i] for i in healthy) or all(trunc):
+            break
+    traj["goals"] = gl
+    return traj
