@@ -37,7 +37,7 @@ def episode_metrics(traj, sc, broken, cls):
         d = bfs(static, gl[i])
         dist_end[i] = int(d[final[i]])
         past = P[max(0, len(P) - 1 - WINDOW)][i]
-        stalled[i] = (not reached[i]) and d[final[i]] >= d[past]
+        stalled[i] = bool((not reached[i]) and d[final[i]] >= d[past])
     by = lambda c: [i for i in healthy if cls[i] == c]
     R = by("reachable")
     return dict(
@@ -101,7 +101,7 @@ def main():
         for k, rows in enumerate(pool.imap_unordered(run_job, jobs), 1):
             with open(a.out, "a") as f:
                 for r in rows:
-                    f.write(json.dumps(r) + "\n")
+                    f.write(json.dumps(r, default=lambda o: o.item()) + "\n")
             print(f"[{k}/{len(jobs)}] {time.perf_counter() - t:.0f}s " + " ".join(
                 f"{r['n']}/{r['seed']}/{r['rho']}/{r['method']} reach={r['reach_frac']:.2f} cost={r['reach_cost']:.1f}"
                 for r in rows), flush=True)
