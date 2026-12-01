@@ -60,7 +60,16 @@ def lacam_job(args):
     grid, starts, goals, limit = args
     res = solve(grid.tolist(), starts, goals, limit)
     ok = res["paths"] is not None and [p[0] for p in res["paths"]] == list(starts) and [p[-1] for p in res["paths"]] == list(goals)
-    return dict(status=res["status"], wall_s=round(res["wall_s"], 2), makespan=res["makespan"], endpoints_ok=ok)
+    costs = None
+    if ok:
+        costs = []
+        for path in res["paths"]:
+            c = len(path) - 1
+            while c > 0 and path[c - 1] == path[-1]:
+                c -= 1
+            costs.append(c)
+    return dict(status=res["status"], wall_s=round(res["wall_s"], 2), makespan=res["makespan"], endpoints_ok=ok,
+                costs=costs)
 
 
 def main():
@@ -81,7 +90,7 @@ def main():
                 inst = post_instance(sc, rho, grid)
                 unreachable = [i for s, g, i in zip(inst["starts"], inst["goals"], inst["healthy"]) if bfs(inst["grid"], s)[g] < 0]
                 under = [i for g, i in zip(inst["goals"], inst["healthy"]) if g in set(inst["broken_cells"])]
-                rows.append(dict(n=n, seed=seed, rho=rho, t0=sc["t0"], k=len(sc["broken"][rho]),
+                rows.append(dict(n=n, seed=seed, rho=rho, t0=sc["t0"], k=len(sc["broken"][rho]), healthy=inst["healthy"],
                                  budget=sc["max_steps"] - sc["t0"], bfs_unreachable=len(unreachable),
                                  goal_under_broken=len(under),
                                  free_nbrs=[free_neighbors(inst["grid"], c) for c in inst["broken_cells"]]))
@@ -92,7 +101,7 @@ def main():
     with get_context("spawn").Pool(a.workers) as pool:
         for i, res in zip(todo, pool.imap(lacam_job, [jobs[i] for i in todo])):
             rows[i]["lacam"] = res
-            print(json.dumps({k: rows[i][k] for k in ("n", "seed", "rho")} | res), flush=True)
+            print(json.dumps({k: rows[i][k] for k in ("n", "seed", "rho")} | {k: v for k, v in res.items() if k != "costs"}), flush=True)
     wall = time.perf_counter() - t
 
     for r in rows:
@@ -120,6 +129,7 @@ def write_report(rows, a, wall):
          "healthy robots start at their t0 positions, goals unchanged. LaCAM (no goal reassignment), "
          f"time limit {a.time_limit:g} s, {a.workers} parallel workers. Certified = LaCAM solves all healthy robots "
          "and makespan <= 128 - t0.", "",
+         "LaCAM is anytime: it refines until the time limit, so results depend slightly on timing and may differ between runs.", "",
          "No certificate does not mean unsolvable: LaCAM is incomplete within a time limit and not makespan-optimal.", "",
          "| N | rho | k | instances | certified | no cert: BFS-unreachable | no cert: timeout | no cert: LaCAM failed | no cert: makespan long |",
          "|---|---|---|---|---|---|---|---|---|"]
