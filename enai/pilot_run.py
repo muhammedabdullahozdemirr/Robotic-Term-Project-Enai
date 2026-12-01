@@ -1,0 +1,112 @@
+import argparse
+import json
+import time
+from multiprocessing import get_context
+
+import numpy as np
+
+from enai.replay import ROOT
+
+OUT = ROOT / "results" / "pilot"
+WINDOW = 32
+METHODS = ("B1", "M1")
+_algo = None
+
+
+def _init(model, device):
+    global _algo
+    from enai.replay import load_algo
+    _algo = load_algo(model, device)
+
+
+def episode_metrics(traj, sc, broken, cls):
+    from enai.m1 import bfs
+    P, gl, static = traj["positions"], traj["goals"], traj["obstacles"]
+    budget, final = sc["max_steps"] - sc["t0"], P[-1]
+    healthy = [i for i in range(sc["n"]) if cls[i] != "broken"]
+    cost, reached, stalled, dist_end = {}, {}, {}, {}
+    for i in healthy:
+        reached[i] = final[i] == gl[i]
+        if reached[i]:
+            k = len(P) - 1
+            while k > 0 and P[k - 1][i] == gl[i]:
+                k -= 1
+            cost[i] = k
+        else:
+            cost[i] = budget
+        d = bfs(static, gl[i])
+        dist_end[i] = int(d[final[i]])
+        past = P[max(0, len(P) - 1 - WINDOW)][i]
+        stalled[i] = (not reached[i]) and d[final[i]] >= d[past]
+    by = lambda c: [i for i in healthy if cls[i] == c]
+    R = by("reachable")
+    return dict(
+        n_class={c: len(by(c)) for c in ("reachable", "goal_occupied", "disconnected")} | {"broken": len(broken)},
+        reach_all=all(reached[i] for i in R), reach_frac=float(np.mean([reached[i] for i in R])),
+        reach_cost=float(np.mean([cost[i] for i in R])),
+        strict_all=all(reached[i] for i in healthy), healthy_cost=float(np.mean([cost[i] for i in healthy])),
+        stalled={c: sum(stalled[i] for i in by(c)) for c in ("reachable", "goal_occupied", "disconnected")},
+        goal_occupied_final_dist=[dist_end[i] for i in by("goal_occupied")],
+        steps=len(P) - 1, budget=budget,
+        cost={str(i): cost[i] for i in healthy},
+        chosen_ne_applied=sum(c != a for C, A in zip(traj["chosen"], traj["applied"]) for c, a in zip(C, A)))
+
+
+def run_job(job):
+    from enai.m1 import m1_rough, robot_classes
+    from enai.replay import continuation, load_scenario
+    n, seed, rho, feas = job
+    sc = load_scenario(n, seed)
+    broken = sc["broken"][rho]
+    rows = []
+    for method in METHODS:
+        t = time.perf_counter()
+        traj = continuation(_algo, sc, broken, on_t0=m1_rough if method == "M1" else None)
+        wall = time.perf_counter() - t
+        cls = robot_classes(traj["obstacles"], traj["positions"][0], traj["goals"], broken)
+        row = dict(n=n, seed=seed, rho=rho, method=method, t0=sc["t0"], k=len(broken), wall_s=round(wall, 2),
+                   certified=feas["certified"], reason=feas["reason"])
+        row |= episode_metrics(traj, sc, broken, cls)
+        if feas["certified"]:
+            lc = dict(zip(feas["healthy"], feas["lacam"]["costs"]))
+            row["lacam_cost"] = float(np.mean([lc[int(i)] for i in row["cost"]]))
+            row["lacam_makespan"] = feas["lacam"]["makespan"]
+        rows.append(row)
+    return rows
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--agents", type=int, nargs="+", default=[128, 64])
+    p.add_argument("--seeds", type=int, default=32)
+    p.add_argument("--rhos", nargs="+", default=["0.05", "0.1"])
+    p.add_argument("--model", default="6M")
+    p.add_argument("--device", default="mps")
+    p.add_argument("--workers", type=int, default=2)
+    p.add_argument("--out", default=str(OUT / "raw.jsonl"))
+    a = p.parse_args()
+
+    feas = {(r["n"], r["seed"], r["rho"]): r for r in map(json.loads, open(OUT / "feasibility.jsonl"))}
+    done = set()
+    try:
+        for r in map(json.loads, open(a.out)):
+            done.add((r["n"], r["seed"], r["rho"], r["method"]))
+    except FileNotFoundError:
+        pass
+    jobs = [(n, s, rho, feas[(n, s, rho)]) for n in a.agents for s in range(a.seeds) for rho in a.rhos
+            if not all((n, s, rho, m) in done for m in METHODS)]
+    print(f"{len(jobs)} jobs", flush=True)
+    t = time.perf_counter()
+    with get_context("spawn").Pool(a.workers, initializer=_init, initargs=(a.model, a.device)) as pool:
+        for k, rows in enumerate(pool.imap_unordered(run_job, jobs), 1):
+            with open(a.out, "a") as f:
+                for r in rows:
+                    f.write(json.dumps(r) + "\n")
+            print(f"[{k}/{len(jobs)}] {time.perf_counter() - t:.0f}s " + " ".join(
+                f"{r['n']}/{r['seed']}/{r['rho']}/{r['method']} reach={r['reach_frac']:.2f} cost={r['reach_cost']:.1f}"
+                for r in rows), flush=True)
+    print(f"TOTAL {time.perf_counter() - t:.0f}s", flush=True)
+
+
+if __name__ == "__main__":
+    main()
