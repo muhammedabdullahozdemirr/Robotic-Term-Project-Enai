@@ -93,6 +93,10 @@ Status: compiles on macOS, but the Python wrapper will not find it without chang
 - On macOS the output is `liblacam.dylib`, not `liblacam.so`. The wrapper checks for `liblacam.so`, so it would rebuild on every import,
   and `LacamInferenceConfig.lacam_lib_path` defaults to `lacam/liblacam.so`, which would fail to load.
 - `ctypes.CDLL` loads the `.dylib` and the `run_lacam` symbol is exported.
+- Our code does not import the upstream wrapper. `enai/lacam.py` loads the library from `lacam-build/` (ignored by git) with ctypes.
+  Build it from the repo root:
+  `cmake -S third_party/MAPF-GPT/dataset/lacam -B lacam-build -DCMAKE_BUILD_TYPE=Release && cmake --build lacam-build -j8`.
+  `run_lacam` writes `lacam_log.txt` to the working directory, so `enai/lacam.py` switches to a temp folder first.
 - Warning in `lacam3/src/post_processing.cpp:85` (multi-character char constant `'tmp_map'`) only affects a log line.
 
 ### 4. Other notes
