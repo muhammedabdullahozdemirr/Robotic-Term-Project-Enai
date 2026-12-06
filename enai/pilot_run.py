@@ -5,7 +5,7 @@ from multiprocessing import get_context
 
 import numpy as np
 
-from enai.replay import SUITES, out_dir
+from enai.replay import SUITES, out_dir, suite_model
 WINDOW = 32
 METHODS = ("B1", "M1")
 _algo = None
@@ -53,16 +53,17 @@ def episode_metrics(traj, sc, broken, cls):
 def run_job(job):
     from enai.m1 import m1_rough, robot_classes
     from enai.replay import continuation, load_scenario
-    n, seed, rho, feas, methods, suite = job
+    n, seed, rho, feas, methods, suite, stream = job
     sc = load_scenario(n, seed, suite)
     broken = sc["broken"][rho] if float(rho) > 0 else []
     rows = []
     for method in methods:
         t = time.perf_counter()
-        traj = continuation(_algo, sc, broken, on_t0=m1_rough if method == "M1" else None)
+        traj = continuation(_algo, sc, broken, on_t0=m1_rough if method == "M1" else None, stream=stream)
         wall = time.perf_counter() - t
         cls = robot_classes(traj["obstacles"], traj["positions"][0], traj["goals"], broken)
-        row = dict(suite=suite, n=n, seed=seed, rho=rho, method=method, t0=sc["t0"], k=len(broken), wall_s=round(wall, 2),
+        row = dict(suite=suite, stream=stream, n=n, seed=seed, rho=rho, method=method, t0=sc["t0"], k=len(broken),
+                   wall_s=round(wall, 2),
                    certified=feas["certified"], reason=feas["reason"])
         row |= episode_metrics(traj, sc, broken, cls)
         if feas["certified"] and feas.get("lacam"):
@@ -78,7 +79,8 @@ def main():
     p.add_argument("--agents", type=int, nargs="+", default=[128, 64])
     p.add_argument("--seeds", type=int, default=32)
     p.add_argument("--rhos", nargs="+", default=["0.05", "0.1"])
-    p.add_argument("--model", default="6M")
+    p.add_argument("--model")
+    p.add_argument("--stream", type=int, default=0)
     p.add_argument("--device", default="mps")
     p.add_argument("--workers", type=int, default=2)
     p.add_argument("--methods", nargs="+", default=list(METHODS))
@@ -87,16 +89,18 @@ def main():
     a = p.parse_args()
     out = out_dir(a.suite)
     a.out = a.out or str(out / "raw.jsonl")
+    a.model = a.model or suite_model(a.suite)
 
     feas = {(r["n"], r["seed"], r["rho"]): r for r in map(json.loads, open(out / "feasibility.jsonl"))}
     done = set()
     try:
         for r in map(json.loads, open(a.out)):
-            done.add((r["n"], r["seed"], r["rho"], r["method"]))
+            if r.get("stream", 0) == a.stream:
+                done.add((r["n"], r["seed"], r["rho"], r["method"]))
     except FileNotFoundError:
         pass
     no_breakdown = dict(certified=True, reason=None)
-    jobs = [(n, s, rho, feas[(n, s, rho)] if float(rho) > 0 else no_breakdown, a.methods, a.suite)
+    jobs = [(n, s, rho, feas[(n, s, rho)] if float(rho) > 0 else no_breakdown, a.methods, a.suite, a.stream)
             for n in a.agents for s in range(a.seeds) for rho in a.rhos
             if not all((n, s, rho, m) in done for m in a.methods)]
     print(f"{len(jobs)} jobs", flush=True)

@@ -18,13 +18,19 @@ SCENARIO_DIR = ROOT / "results" / "pilot" / "scenarios"
 SUITES = {
     "warehouse": dict(out="pilot", map=lambda i: MAP_NAME, env_seed=lambda i: i),
     "mazes": dict(out="pilot_mazes", map=lambda i: f"validation-mazes-seed-{i:03d}", env_seed=lambda i: 0),
+    "random": dict(out="pilot_random", map=lambda i: f"validation-random-seed-{i:03d}", env_seed=lambda i: 0),
+    "warehouse_2m": dict(out="pilot_2m", map=lambda i: MAP_NAME, env_seed=lambda i: i, model="2M"),
 }
 
 _maps_registered = False
 
 
-def reseed_for(n, seed):
-    return int(np.random.SeedSequence([seed, n, 2026]).generate_state(1)[0])
+def reseed_for(n, seed, stream=0):
+    return int(np.random.SeedSequence([seed, n, 2026] + ([stream] if stream else [])).generate_state(1)[0])
+
+
+def suite_model(suite):
+    return SUITES[suite].get("model", "6M")
 
 
 def out_dir(suite="warehouse"):
@@ -113,7 +119,7 @@ def load_scenario(n, seed, suite="warehouse"):
     return sc
 
 
-def continuation(algo, sc, broken, on_t0=None, step_hook=None):
+def continuation(algo, sc, broken, on_t0=None, step_hook=None, stream=0):
     n, t0 = sc["n"], sc["t0"]
     broken = set(broken)
     algo.reset_states()
@@ -127,7 +133,7 @@ def continuation(algo, sc, broken, on_t0=None, step_hook=None):
         obs, *_ = env.step(list(a))
         assert positions(obs) == sc["positions"][t + 1], f"position mismatch at t={t + 1}"
 
-    algo.torch_generator.manual_seed(sc["reseed"])
+    algo.torch_generator.manual_seed(sc["reseed"] if stream == 0 else reseed_for(n, sc["seed"], stream))
     prepare = None
     if on_t0 is not None:
         prepare = on_t0(algo, obs, sc, broken)
