@@ -1,0 +1,1 @@
+{"set": "02-mazes", "model": "2M", "episodes": 768, "wall_s": 2214.4666331670014, "subset_n": 128, "subset_start": 0, "subset_key": "map_name", "agents": [8, 16, 24, 32, 48, 64], "device": "mps", "num_process": 2, "torch": "2.10.0", "machine": "arm64", "finished": "2026-12-19 21:11:01"}
