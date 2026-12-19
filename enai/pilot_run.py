@@ -38,12 +38,19 @@ def episode_metrics(traj, sc, broken, cls):
         stalled[i] = bool((not reached[i]) and d[final[i]] >= d[past])
     by = lambda c: [i for i in healthy if cls[i] == c]
     R = by("reachable")
+    stalled_detail = []
+    for i in healthy:
+        if stalled[i]:
+            d = bfs(static, final[i])
+            ds = [int(d[final[b]]) for b in broken if d[final[b]] >= 0]
+            stalled_detail.append(dict(robot=i, cls=cls[i], d_broken=min(ds) if ds else None))
     return dict(
         n_class={c: len(by(c)) for c in ("reachable", "goal_occupied", "disconnected")} | {"broken": len(broken)},
         reach_all=all(reached[i] for i in R), reach_frac=float(np.mean([reached[i] for i in R])),
         reach_cost=float(np.mean([cost[i] for i in R])),
         strict_all=all(reached[i] for i in healthy), healthy_cost=float(np.mean([cost[i] for i in healthy])),
         stalled={c: sum(stalled[i] for i in by(c)) for c in ("reachable", "goal_occupied", "disconnected")},
+        stalled_detail=stalled_detail,
         goal_occupied_final_dist=[dist_end[i] for i in by("goal_occupied")],
         steps=len(P) - 1, budget=budget,
         cost={str(i): cost[i] for i in healthy},
@@ -51,7 +58,8 @@ def episode_metrics(traj, sc, broken, cls):
 
 
 def run_job(job):
-    from enai.m1 import m1_rough, robot_classes
+    from enai.belief import m1_global
+    from enai.m1 import robot_classes
     from enai.replay import continuation, load_scenario
     n, seed, rho, feas, methods, suite, stream = job
     sc = load_scenario(n, seed, suite)
@@ -59,7 +67,7 @@ def run_job(job):
     rows = []
     for method in methods:
         t = time.perf_counter()
-        traj = continuation(_algo, sc, broken, on_t0=m1_rough if method == "M1" else None, stream=stream)
+        traj = continuation(_algo, sc, broken, on_t0=m1_global if method == "M1" else None, stream=stream)
         wall = time.perf_counter() - t
         cls = robot_classes(traj["obstacles"], traj["positions"][0], traj["goals"], broken)
         row = dict(suite=suite, stream=stream, n=n, seed=seed, rho=rho, method=method, t0=sc["t0"], k=len(broken),
