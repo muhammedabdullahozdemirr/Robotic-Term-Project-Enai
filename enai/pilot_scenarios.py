@@ -26,9 +26,9 @@ def main():
             t = time.perf_counter()
             sc = make_scenario(algo, n, seed, a.rhos, a.model, a.suite)
             save_scenario(sc)
-            row = dict(n=n, seed=seed, t0=sc["t0"], eligible=len(sc["eligible"]),
-                       broken={k: len(v) for k, v in sc["broken"].items()}, shortfall=sc["shortfall"],
-                       wall_s=round(time.perf_counter() - t, 2))
+            row = dict(n=n, seed=seed, t0=sc["t0"], drawn_t0=sc["drawn_t0"], wall_s=round(time.perf_counter() - t, 2))
+            row |= dict(unusable=sc["unusable"]) if sc["t0"] is None else dict(
+                eligible=len(sc["eligible"]), broken={k: len(v) for k, v in sc["broken"].items()})
             with open(log, "a") as f:
                 f.write(json.dumps(row) + "\n")
             print(json.dumps(row), flush=True)

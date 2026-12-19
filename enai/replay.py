@@ -82,11 +82,25 @@ def reference_run(algo, n, seed, t0, map_name=MAP_NAME):
     return dict(positions=pos, actions=acts, obs_hashes=hashes, goals=goals(obs))
 
 
+def valid_onsets(positions, gl, k):
+    return [t for t in range(ONSET[0], ONSET[1] + 1)
+            if t < len(positions) and sum(p != g for p, g in zip(positions[t], gl)) >= k]
+
+
 def make_scenario(algo, n, seed, rhos, model="6M", suite="warehouse"):
     rng = np.random.default_rng([seed, n, 406])
     t0 = int(rng.integers(ONSET[0], ONSET[1] + 1))
     map_name, env_seed = SUITES[suite]["map"](seed), SUITES[suite]["env_seed"](seed)
-    ref = reference_run(algo, n, env_seed, t0, map_name)
+    full = reference_run(algo, n, env_seed, ONSET[1], map_name)
+    valid = valid_onsets(full["positions"], full["goals"], int(round(max(rhos) * n)))
+    drawn = t0
+    if t0 not in valid:
+        if not valid:
+            return dict(suite=suite, map=map_name, env_seed=env_seed, model=model, n=n, seed=seed, t0=None,
+                        drawn_t0=drawn, unusable="no onset step with enough robots off their goal")
+        t0 = int(rng.choice(valid))
+    ref = dict(positions=full["positions"][:t0 + 1], actions=full["actions"][:t0],
+               obs_hashes=full["obs_hashes"][:t0], goals=full["goals"])
     at_t0, gl = ref["positions"][t0], ref["goals"]
     eligible = [i for i in range(n) if at_t0[i] != gl[i]]
     order = [eligible[i] for i in rng.permutation(len(eligible))]
@@ -96,7 +110,7 @@ def make_scenario(algo, n, seed, rhos, model="6M", suite="warehouse"):
         broken[str(rho)] = sorted(order[:k])
         if len(eligible) < k:
             short[str(rho)] = dict(wanted=k, got=len(eligible))
-    return dict(suite=suite, map=map_name, env_seed=env_seed, model=model, n=n, seed=seed, t0=t0,
+    return dict(suite=suite, map=map_name, env_seed=env_seed, model=model, n=n, seed=seed, t0=t0, drawn_t0=drawn,
                 reseed=reseed_for(n, seed), max_steps=MAX_STEPS,
                 eligible=eligible, broken=broken, shortfall=short, **ref)
 
