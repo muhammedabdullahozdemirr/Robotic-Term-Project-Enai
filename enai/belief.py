@@ -16,6 +16,9 @@ class BeliefObs:
         self.gens = {}
         self.B = [dict() for _ in range(self.n)]
         self.key = [None] * self.n
+        c = algo.cfg
+        self.R, self.K, self.W = c.agents_radius, c.num_agents, 5 + c.num_previous_actions
+        self.C2G = (2 * c.cost2go_radius + 1) ** 2
 
     def _gen(self, cells):
         if cells not in self.gens:
@@ -48,9 +51,22 @@ class BeliefObs:
                 obs = g.generate_observations()
                 for i in range(self.n):
                     if self.key[i] == cells:
-                        out[i] = obs[i]
+                        out[i] = self.patch_greedy(i, list(obs[i]), base[i], pos, cells)
         self.trace.append((pos, list(acts)))
         return out
+
+    def neighbours(self, pos, i):
+        P = np.asarray(pos)
+        d = np.abs(P - P[i])
+        idx = np.flatnonzero((d <= self.R).all(1))
+        return sorted(idx.tolist(), key=lambda j: (int(d[j].sum()), j))[:self.K]
+
+    def patch_greedy(self, i, o, b, pos, cells):
+        for a, j in enumerate(self.neighbours(pos, i)):
+            if j != i and tuple(pos[j]) in cells:
+                k = self.C2G + a * self.W + self.W - 1
+                o[k] = b[k]
+        return o
 
 
 def m1_global(algo, obs, sc, broken):
