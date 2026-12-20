@@ -82,6 +82,16 @@ def run_job(job):
     return rows
 
 
+def safe_job(job):
+    import traceback
+    try:
+        return run_job(job)
+    except Exception as e:
+        n, seed, rho, _, methods, suite, stream = job
+        return [dict(error=repr(e), trace=traceback.format_exc()[-2000:], suite=suite, stream=stream, n=n, seed=seed,
+                     rho=rho, methods=methods)]
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--agents", type=int, nargs="+", default=[128, 64])
@@ -114,7 +124,13 @@ def main():
     print(f"{len(jobs)} jobs", flush=True)
     t = time.perf_counter()
     with get_context("spawn").Pool(a.workers, initializer=_init, initargs=(a.model, a.device)) as pool:
-        for k, rows in enumerate(pool.imap_unordered(run_job, jobs), 1):
+        for k, rows in enumerate(pool.imap_unordered(safe_job, jobs), 1):
+            if "error" in rows[0]:
+                with open(a.out + ".errors.jsonl", "a") as f:
+                    f.write(json.dumps(rows[0]) + "\n")
+                print(f"[{k}/{len(jobs)}] ERROR {rows[0]['n']}/{rows[0]['seed']}/{rows[0]['rho']} {rows[0]['error']}",
+                      flush=True)
+                continue
             with open(a.out, "a") as f:
                 for r in rows:
                     f.write(json.dumps(r, default=lambda o: o.item()) + "\n")
