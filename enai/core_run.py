@@ -64,6 +64,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--agents", type=int, nargs="+", default=[128, 64])
     p.add_argument("--seeds", type=int, default=32)
+    p.add_argument("--start", type=int, default=0)
     p.add_argument("--rhos", nargs="+", default=["0.05", "0.1"])
     p.add_argument("--stream", type=int, default=0)
     p.add_argument("--device", default="mps")
@@ -87,8 +88,10 @@ def main():
     free = dict(certified=True, reason=None)
     jobs = []
     for n in a.agents:
-        for s in range(a.seeds):
+        for s in range(a.start, a.start + a.seeds):
             if only and (n, s) not in only:
+                continue
+            if (n, s, "0.1") not in feas:
                 continue
             for rho in a.rhos:
                 todo = [m for m in a.methods if (n, s, rho, m) not in done]

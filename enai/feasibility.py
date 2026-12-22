@@ -75,6 +75,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--agents", type=int, nargs="+", default=[64, 128])
     p.add_argument("--seeds", type=int, default=32)
+    p.add_argument("--start", type=int, default=0)
     p.add_argument("--rhos", nargs="+", default=["0.05", "0.1"])
     p.add_argument("--time_limit", type=float, default=10.0)
     p.add_argument("--workers", type=int, default=4)
@@ -83,8 +84,10 @@ def main():
 
     rows, jobs = [], []
     for n in a.agents:
-        for seed in range(a.seeds):
+        for seed in range(a.start, a.start + a.seeds):
             sc = load_scenario(n, seed, a.suite)
+            if sc["t0"] is None:
+                continue
             grid = static_grid(sc)
             for rho in a.rhos:
                 inst = post_instance(sc, rho, grid)

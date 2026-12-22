@@ -1,4 +1,5 @@
 import hashlib
+import os
 import json
 from pathlib import Path
 
@@ -20,6 +21,8 @@ SUITES = {
     "mazes": dict(out="pilot_mazes", map=lambda i: f"validation-mazes-seed-{i:03d}", env_seed=lambda i: 0),
     "random": dict(out="pilot_random", map=lambda i: f"validation-random-seed-{i:03d}", env_seed=lambda i: 0),
     "warehouse_2m": dict(out="pilot_2m", map=lambda i: MAP_NAME, env_seed=lambda i: i, model="2M"),
+    "warehouse_unseen": dict(out="unseen_warehouse", map=lambda i: MAP_NAME, env_seed=lambda i: i),
+    "mazes_unseen": dict(out="unseen_mazes", map=lambda i: f"validation-mazes-seed-{i:03d}", env_seed=lambda i: 0),
 }
 
 _maps_registered = False
@@ -34,7 +37,7 @@ def suite_model(suite):
 
 
 def out_dir(suite="warehouse"):
-    return ROOT / "results" / SUITES[suite]["out"]
+    return ROOT / "results" / os.environ.get("ENAI_TRIAL", "") / SUITES[suite]["out"]
 
 
 def make_env(n, seed, max_steps=MAX_STEPS, map_name=MAP_NAME):

@@ -11,6 +11,7 @@ def main():
     p.add_argument("--suite", default="warehouse", choices=list(SUITES))
     p.add_argument("--agents", type=int, nargs="+", default=[64, 128])
     p.add_argument("--seeds", type=int, default=32)
+    p.add_argument("--start", type=int, default=0)
     p.add_argument("--time_limit", type=float, default=10.0)
     p.add_argument("--workers", type=int, default=4)
     a = p.parse_args()
@@ -20,10 +21,12 @@ def main():
         done = {(r["n"], r["seed"]) for r in map(json.loads, open(path))}
     keys, jobs = [], []
     for n in a.agents:
-        for seed in range(a.seeds):
+        for seed in range(a.start, a.start + a.seeds):
             if (n, seed) in done:
                 continue
             sc = load_scenario(n, seed, a.suite)
+            if sc["t0"] is None:
+                continue
             t0 = sc["t0"]
             starts = [(x - R, y - R) for x, y in sc["positions"][t0]]
             goals = [(x - R, y - R) for x, y in sc["goals"]]

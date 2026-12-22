@@ -96,6 +96,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--agents", type=int, nargs="+", default=[128, 64])
     p.add_argument("--seeds", type=int, default=32)
+    p.add_argument("--start", type=int, default=0)
     p.add_argument("--rhos", nargs="+", default=["0.05", "0.1"])
     p.add_argument("--model")
     p.add_argument("--stream", type=int, default=0)
@@ -119,8 +120,8 @@ def main():
         pass
     no_breakdown = dict(certified=True, reason=None)
     jobs = [(n, s, rho, feas[(n, s, rho)] if float(rho) > 0 else no_breakdown, a.methods, a.suite, a.stream)
-            for n in a.agents for s in range(a.seeds) for rho in a.rhos
-            if not all((n, s, rho, m) in done for m in a.methods)]
+            for n in a.agents for s in range(a.start, a.start + a.seeds) for rho in a.rhos
+            if (n, s, "0.1") in feas and not all((n, s, rho, m) in done for m in a.methods)]
     print(f"{len(jobs)} jobs", flush=True)
     t = time.perf_counter()
     with get_context("spawn").Pool(a.workers, initializer=_init, initargs=(a.model, a.device)) as pool:

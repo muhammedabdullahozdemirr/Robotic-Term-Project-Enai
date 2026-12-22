@@ -9,6 +9,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--agents", type=int, nargs="+", default=[64, 128])
     p.add_argument("--seeds", type=int, default=32)
+    p.add_argument("--start", type=int, default=0)
     p.add_argument("--rhos", type=float, nargs="+", default=[0.05, 0.1])
     p.add_argument("--model")
     p.add_argument("--device", default="mps")
@@ -20,7 +21,7 @@ def main():
     log = out_dir(a.suite) / "scenarios" / "index.jsonl"
     log.parent.mkdir(parents=True, exist_ok=True)
     for n in a.agents:
-        for seed in range(a.seeds):
+        for seed in range(a.start, a.start + a.seeds):
             if scenario_path(n, seed, a.suite).exists():
                 continue
             t = time.perf_counter()
