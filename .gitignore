@@ -31,3 +31,5 @@ results/**/*.arrow
 results/**/*.parquet
 *.log
 wandb/
+
+results/**/*_detect.jsonl
