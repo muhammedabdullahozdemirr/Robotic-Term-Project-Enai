@@ -2,10 +2,10 @@ import json
 
 import pytest
 
-from enai.belief import BeliefObs, m1_global
-from enai.m1 import robot_classes
-from enai.pilot_run import episode_metrics
-from enai.replay import continuation, load_algo, load_scenario, out_dir
+from enai.method.belief import BeliefObs, m1_global
+from enai.method.m1 import robot_classes
+from enai.run.runner import episode_metrics
+from enai.base.replay import continuation, load_algo, load_scenario, out_dir
 
 CASES = [("warehouse", 128, 1, "0.1"), ("warehouse", 128, 16, "0.1"), ("mazes", 32, 28, "0.1")]
 
@@ -21,7 +21,7 @@ class NoPatch(BeliefObs):
 
 
 def m1_global_nopatch(algo, obs, sc, broken):
-    from enai.replay import positions
+    from enai.base.replay import positions
     pos = positions(obs)
     bo = NoPatch(algo, obs, sc)
     for i in range(sc["n"]):
@@ -54,8 +54,8 @@ def test_no_belief_equals_b1(algo):
 
 
 def test_greedy_token_copied_from_static(algo):
-    from enai.belief import BeliefObs
-    from enai.replay import positions
+    from enai.method.belief import BeliefObs
+    from enai.base.replay import positions
     sc = load_scenario(32, 0, "mazes")
     broken = sc["broken"]["0.1"]
     seen = {}

@@ -1,6 +1,6 @@
 import pytest
 
-from enai.replay import continuation, load_algo, make_scenario
+from enai.base.replay import continuation, load_algo, make_scenario
 
 N, SEED, RHO = 64, 0, "0.1"
 GRID_TOKENS, BLOCK, HIST, WAIT_TOKEN, PAD_TOKEN = 121, 10, 5, 45, 66
@@ -62,8 +62,8 @@ def test_broken_history_is_wait_for_neighbors(run):
 
 
 def test_m1_without_breakdowns_matches_b1():
-    from enai.m1 import m1_rough
-    from enai.replay import load_scenario, tokens_hash
+    from enai.method.m1 import m1_rough
+    from enai.base.replay import load_scenario, tokens_hash
     algo = load_algo()
     sc = load_scenario(64, 1)
     runs = []

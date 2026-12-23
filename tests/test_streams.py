@@ -1,8 +1,8 @@
 import json
 
-from enai.m1 import m1_rough, robot_classes
-from enai.pilot_run import episode_metrics
-from enai.replay import continuation, load_algo, load_scenario, out_dir, reseed_for
+from enai.method.m1 import m1_rough, robot_classes
+from enai.run.runner import episode_metrics
+from enai.base.replay import continuation, load_algo, load_scenario, out_dir, reseed_for
 
 N, SEED, RHO = 64, 0, "0.1"
 

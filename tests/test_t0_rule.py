@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from enai.replay import ONSET, load_algo, make_scenario, scenario_path, valid_onsets
+from enai.base.replay import ONSET, load_algo, make_scenario, scenario_path, valid_onsets
 
 KEYS = ("t0", "eligible", "broken", "positions", "actions", "obs_hashes", "goals", "reseed")
 

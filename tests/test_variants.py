@@ -2,9 +2,9 @@ import os
 
 import pytest
 
-from enai.belief import m1_global
-from enai.replay import continuation, load_algo, load_scenario
-from enai.variants import Tracker, variant_hook
+from enai.method.belief import m1_global
+from enai.base.replay import continuation, load_algo, load_scenario
+from enai.method.variants import Tracker, variant_hook
 
 DEVICE = os.environ.get("ENAI_TEST_DEVICE", "cpu")
 
