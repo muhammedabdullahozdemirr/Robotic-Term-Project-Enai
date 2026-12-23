@@ -9,7 +9,6 @@ from enai.base.replay import ROOT
 
 CORE = ROOT / "results" / "episodes"
 LOG = ROOT / "results" / "checks"
-OUT = LOG / "night3.md"
 RHOS = ("0.05", "0.1")
 NA = "henüz yok"
 NAMES = dict(free="no breakdown (same robots)", B1="B1", M1="M1 static copy", GN="M1 'no direction'",
@@ -202,56 +201,3 @@ def check_b(L):
                     cells.append(f"{k / len(rs):.2f} ({len(rs)})" if rs else NA)
                 L.append(f"| {suite} | {n} | {pct(rho)} | " + " | ".join(cells) + " |")
     L.append("")
-
-
-def main():
-    rng = np.random.default_rng(0)
-    L = ["# Night 3 analysis", "",
-         "Success = all reachable robots at goal; cost = mean cost per reachable robot from t0. Mean over streams "
-         "inside a scenario, then mean ± 95% CI over scenarios. Differences paired per scenario on common streams.",
-         f"'{NA}' = no rows yet.", ""]
-    check_a(L)
-    check_b(L)
-    core = (("warehouse", "Warehouse", (64, 128)), ("mazes", "Mazes", (32, 48)))
-    L += ["## Core scenarios: 'no direction' and hidden vs static copy (streams 0-2)", ""]
-    for suite, title, ns in core:
-        _, ep = episodes(suite, ("raw.jsonl", "ablations.jsonl"), ns, range(32))
-        L += [f"### {title}", ""]
-        value_table(L, ep, ns, RHOS, ("M1", "GN", "HD"))
-        diff_table(L, ep, ns, RHOS, [("GN", "M1"), ("HD", "M1"), ("HD", "GN")])
-    L += ["## Unseen scenarios (Warehouse seeds 32-63, Mazes maps 32-63), stream 0", ""]
-    for suite, title, ns in (("warehouse_unseen", "Warehouse unseen", (64, 128)),
-                             ("mazes_unseen", "Mazes unseen", (32, 48))):
-        _, ep = episodes(suite, ("raw.jsonl", "ablations.jsonl"), ns, range(32, 64))
-        L += [f"### {title}", ""]
-        value_table(L, ep, ns, RHOS, ("free", "B1", "M1", "GN", "HD"))
-        diff_table(L, ep, ns, RHOS, [("M1", "B1"), ("GN", "M1"), ("HD", "M1"), ("free", "B1")])
-        share_table(L, ep, ns, ("M1", "GN", "HD"), rng)
-    L += ["## Temporary breakdowns (d = 20), core scenarios", "",
-          "Success and cost over all robots (broken robots are released and must reach their goal too).", ""]
-    for suite, title, ns in core:
-        _, ep = episodes(suite, ("raw.jsonl", "temporary.jsonl"), ns, range(32), temp=True)
-        L += [f"### {title}", ""]
-        value_table(L, ep, ns, RHOS, ("tfree", "TB1", "TM1", "THD"))
-        diff_table(L, ep, ns, RHOS, [("TM1", "TB1"), ("THD", "TB1"), ("THD", "TM1"), ("tfree", "TB1")])
-    L += ["## Local-reported and global-inferred with hiding (T = 5), core scenarios, stream 0", ""]
-    for suite, title, ns in core:
-        _, ep = episodes(suite, ("raw.jsonl", "ablations.jsonl", "variants.jsonl", "hidden_variants.jsonl"), ns,
-                         range(32))
-        L += [f"### {title}", ""]
-        value_table(L, ep, ns, RHOS + ("0",), ("B1", "M1", "HD", "LR", "LRH", "GI", "GIH"), only={0})
-        diff_table(L, ep, ns, RHOS, [("LRH", "HD"), ("GIH", "HD"), ("LRH", "LR"), ("GIH", "GI")], only={0})
-        diff_table(L, ep, ns, ("0",), [("GIH", "B1"), ("GI", "B1")], only={0})
-    L += ["## Random and 2M Warehouse, stream 0", ""]
-    for suite, title, ns in (("random", "Random (6M)", (32, 64)), ("warehouse_2m", "Warehouse, 2M model", (128,))):
-        _, ep = episodes(suite, ("raw.jsonl", "ablations.jsonl"), ns, range(32))
-        L += [f"### {title}", ""]
-        value_table(L, ep, ns, RHOS, ("free", "B1", "M1", "HD"))
-        diff_table(L, ep, ns, RHOS, [("M1", "B1"), ("HD", "M1"), ("free", "B1")])
-        share_table(L, ep, ns, ("M1", "HD"), rng)
-    OUT.write_text("\n".join(L) + "\n")
-    print(OUT)
-
-
-if __name__ == "__main__":
-    main()

@@ -3,11 +3,8 @@ from collections import defaultdict
 
 import numpy as np
 
-from enai.base.replay import ROOT, out_dir
-
 SUITES = [("warehouse", "Warehouse, 6M"), ("mazes", "Mazes, 6M"), ("random", "Random, 6M"),
           ("warehouse_2m", "Warehouse, 2M (scenarios from the 2M reference run)")]
-OUT = ROOT / "results" / "night" / "night.md"
 
 
 def ci(x, scale=1.0, d=2):
@@ -126,41 +123,3 @@ def stalled(L, rows, groups):
             if ks:
                 L.append(f"| {n} | {float(rho):.0%} | {meth} | {ci([a[k] for k in ks])} | {ci([b[k] for k in ks])} |")
     L.append("")
-
-
-def main():
-    L = ["# Night run: multi-stream pilot", "",
-         "Each scenario is run with up to three sampling streams (reseed at t0 from seed, N and stream; stream 0 is the",
-         "seed used in Phase C). Per scenario the streams are averaged first; then mean ± 95% CI over scenarios",
-         "(1.96·sd/√n). M1 - B1 is paired by scenario. 'streams' gives the number of streams per scenario.",
-         "rho = 0: no breakdowns, B1 only, same replay protocol. LaCAM, no breakdown: all robots from their t0 positions,",
-         "10 s limit, anytime, not optimal; cost uses the same last-arrival rule.", ""]
-    for suite, title in SUITES:
-        d = out_dir(suite)
-        rows = load(d / "raw.jsonl") + load(d / "raw_rho0.jsonl")
-        if not rows:
-            L += [f"## {title}", "", "No results.", ""]
-            continue
-        lf = load(d / "lacam_free.jsonl")
-        groups = sorted({(r["n"], r["rho"]) for r in rows}, key=lambda g: (g[0], float(g[1])))
-        L += [f"## {title}", ""]
-        L += ["### View (i): all instances, reachable robots", ""]
-        table(L, rows, groups, METRICS_I, "| N | rho | method | scenarios | streams | all reachable at goal (%) | "
-              "reachable at goal (%) | cost per reachable robot |", False, lf)
-        L += ["### View (ii): certified instances, all healthy robots", ""]
-        table(L, rows, groups, METRICS_II, "| N | rho | method | scenarios | streams | all healthy at goal (%) | "
-              "cost per healthy robot |", True, lf)
-        L += ["### LaCAM on certified instances (Phase B solution)", ""]
-        lacam_certified(L, rows, groups)
-        L += ["### Stalled robots", ""]
-        stalled(L, rows, groups)
-        L += ["### Variability across streams", "",
-              "Means over scenarios that have all listed streams; SD is per scenario across streams, then averaged.", ""]
-        variability(L, rows, groups)
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text("\n".join(L) + "\n")
-    print("\n".join(L))
-
-
-if __name__ == "__main__":
-    main()
