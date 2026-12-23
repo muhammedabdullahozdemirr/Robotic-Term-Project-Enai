@@ -1,0 +1,8 @@
+method,episodes,ms_per_step,ms_lo,ms_hi,ratio_to_B1,device
+B1,3,270.3,267.473,273.127,1.0,mps
+"global-reported, static",3,293.333,285.427,301.239,1.085,mps
+"global-reported, no direction",3,294.133,286.029,302.238,1.088,mps
+"global-reported, hidden",3,295.3,293.855,296.745,1.092,mps
+local-reported,3,336.767,308.048,365.486,1.246,mps
+global-inferred,3,338.167,304.761,371.572,1.251,mps
+local-inferred,3,389.667,342.546,436.787,1.442,mps
