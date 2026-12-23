@@ -15,14 +15,14 @@ MAP_NAME = "wfi_warehouse"
 MAX_STEPS = 128
 ONSET = (5, 40)
 WAIT = 0
-SCENARIO_DIR = ROOT / "results" / "pilot" / "scenarios"
+SCENARIO_DIR = ROOT / "results" / "scenarios" / "warehouse"
 SUITES = {
-    "warehouse": dict(out="pilot", map=lambda i: MAP_NAME, env_seed=lambda i: i),
-    "mazes": dict(out="pilot_mazes", map=lambda i: f"validation-mazes-seed-{i:03d}", env_seed=lambda i: 0),
-    "random": dict(out="pilot_random", map=lambda i: f"validation-random-seed-{i:03d}", env_seed=lambda i: 0),
-    "warehouse_2m": dict(out="pilot_2m", map=lambda i: MAP_NAME, env_seed=lambda i: i, model="2M"),
-    "warehouse_unseen": dict(out="unseen_warehouse", map=lambda i: MAP_NAME, env_seed=lambda i: i),
-    "mazes_unseen": dict(out="unseen_mazes", map=lambda i: f"validation-mazes-seed-{i:03d}", env_seed=lambda i: 0),
+    "warehouse": dict(out="scenarios/warehouse", map=lambda i: MAP_NAME, env_seed=lambda i: i),
+    "mazes": dict(out="scenarios/mazes", map=lambda i: f"validation-mazes-seed-{i:03d}", env_seed=lambda i: 0),
+    "random": dict(out="scenarios/random", map=lambda i: f"validation-random-seed-{i:03d}", env_seed=lambda i: 0),
+    "warehouse_2m": dict(out="scenarios/warehouse_2m", map=lambda i: MAP_NAME, env_seed=lambda i: i, model="2M"),
+    "warehouse_unseen": dict(out="scenarios/warehouse_unseen", map=lambda i: MAP_NAME, env_seed=lambda i: i),
+    "mazes_unseen": dict(out="scenarios/mazes_unseen", map=lambda i: f"validation-mazes-seed-{i:03d}", env_seed=lambda i: 0),
 }
 
 _maps_registered = False
@@ -119,7 +119,7 @@ def make_scenario(algo, n, seed, rhos, model="6M", suite="warehouse"):
 
 
 def scenario_path(n, seed, suite="warehouse"):
-    return out_dir(suite) / "scenarios" / f"N{n}_seed{seed:03d}.json"
+    return out_dir(suite) / f"N{n}_seed{seed:03d}.json"
 
 
 def save_scenario(sc, path=None):

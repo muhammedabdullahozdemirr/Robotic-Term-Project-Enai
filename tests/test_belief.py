@@ -5,7 +5,9 @@ import pytest
 from enai.method.belief import BeliefObs, m1_global
 from enai.method.m1 import robot_classes
 from enai.run.runner import episode_metrics
-from enai.base.replay import continuation, load_algo, load_scenario, out_dir
+from enai.base.replay import ROOT, continuation, load_algo, load_scenario
+
+PILOT = ROOT / "results" / "archive" / "pilot_v1"
 
 CASES = [("warehouse", 128, 1, "0.1"), ("warehouse", 128, 16, "0.1"), ("mazes", 32, 28, "0.1")]
 
@@ -31,7 +33,7 @@ def m1_global_nopatch(algo, obs, sc, broken):
 
 @pytest.mark.parametrize("suite,n,seed,rho", CASES)
 def test_m1_without_greedy_copy_matches_pilot(algo, suite, n, seed, rho):
-    ref = next(r for r in map(json.loads, open(out_dir(suite) / "raw.jsonl"))
+    ref = next(r for r in map(json.loads, open(PILOT / suite / "raw.jsonl"))
                if (r["n"], r["seed"], r["rho"], r["method"], r.get("stream", 0)) == (n, seed, rho, "M1", 0))
     assert ref["n_class"]["goal_occupied"] + ref["n_class"]["disconnected"] > 0
     sc = load_scenario(n, seed, suite)

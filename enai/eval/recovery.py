@@ -7,7 +7,7 @@ import numpy as np
 from enai.eval.records import ci, load
 from enai.base.replay import ROOT
 
-CORE = ROOT / "results" / "core"
+CORE = ROOT / "results" / "episodes"
 OUT = ROOT / "results" / "overnight" / "analysis.md"
 SETS = [("warehouse", "Warehouse", (64, 128), 0.5), ("mazes", "Mazes", (32, 48), 0.25)]
 RHOS = ("0.05", "0.1")

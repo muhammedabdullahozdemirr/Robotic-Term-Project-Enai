@@ -12,7 +12,7 @@ from enai.eval.aggregate import episodes, paired, per_scenario, reachable, strea
 from enai.eval.records import load
 from enai.base.replay import ROOT
 
-CORE = ROOT / "results" / "core"
+CORE = ROOT / "results" / "episodes"
 OUT = ROOT / "results" / "final"
 RHOS = ("0.05", "0.1")
 EXACT_MEDIAN = ("GI", "GIH", "GIN", "LR", "LRH", "LRN")

@@ -8,7 +8,7 @@ import torch
 
 from enai.base.replay import ROOT, goals, load_algo, make_env, positions, reseed_for
 
-OUT = ROOT / "results" / "repro_check"
+OUT = ROOT / "results" / "checks"
 
 
 def episode(algo, n, seed, stream=0, record_step=None):

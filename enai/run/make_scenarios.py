@@ -18,7 +18,7 @@ def main():
     a.model = a.model or suite_model(a.suite)
 
     algo = load_algo(a.model, a.device)
-    log = out_dir(a.suite) / "scenarios" / "index.jsonl"
+    log = out_dir(a.suite) / "index.jsonl"
     log.parent.mkdir(parents=True, exist_ok=True)
     for n in a.agents:
         for seed in range(a.start, a.start + a.seeds):

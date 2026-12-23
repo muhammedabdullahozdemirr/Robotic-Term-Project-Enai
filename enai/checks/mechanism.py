@@ -7,7 +7,7 @@ from enai.method.ablations import AblObs, run_ablation
 from enai.method.m1 import bfs
 from enai.base.replay import MAP_NAME, WAIT, load_algo, load_scenario, make_env, positions, tokens_hash
 
-OUT = "results/overnight3"
+OUT = "results/checks"
 
 
 def check_tokens(algo_by_mode, sc, broken, steps=8):

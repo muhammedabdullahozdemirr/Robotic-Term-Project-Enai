@@ -6,7 +6,7 @@ from multiprocessing import get_context
 
 import numpy as np
 
-from enai.base.replay import SUITES, load_scenario, make_env, out_dir
+from enai.base.replay import ROOT, SUITES, load_scenario, make_env, out_dir
 
 R = 5
 MOVES = [(-1, 0), (1, 0), (0, -1), (0, 1)]
@@ -169,7 +169,7 @@ def write_report(rows, a, wall, out):
         c = Counter(v for r in rows if r["n"] == n and r["rho"] == rho for v in r["free_nbrs"])
         tot = sum(c.values())
         L.append(f"| {n} | {float(rho):.0%} | {tot} | " + " | ".join(f"{c[i]} ({c[i] / tot:.0%})" for i in range(5)) + " |")
-    L += ["", f"LaCAM total wall time: {wall / 60:.1f} min. Raw rows: `results/{out.name}/feasibility.jsonl`."]
+    L += ["", f"LaCAM total wall time: {wall / 60:.1f} min. Raw rows: `{out.relative_to(ROOT)}/feasibility.jsonl`."]
     (out / "feasibility.md").write_text("\n".join(L) + "\n")
     print("\n".join(L))
 

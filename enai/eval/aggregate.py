@@ -7,8 +7,8 @@ from enai.eval.recovery import boot_ratio, free_value
 from enai.eval.records import ci, load
 from enai.base.replay import ROOT
 
-CORE = ROOT / "results" / "core"
-LOG = ROOT / "results" / "overnight3"
+CORE = ROOT / "results" / "episodes"
+LOG = ROOT / "results" / "checks"
 OUT = LOG / "night3.md"
 RHOS = ("0.05", "0.1")
 NA = "henüz yok"

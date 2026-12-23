@@ -8,7 +8,7 @@ from enai.base.replay import ROOT, load_algo, make_env
 C2G, BLOCK, NA, HIST = 121, 10, 13, 5
 ACTS = list(range(45, 50))
 PAD = 66
-OUT = ROOT / "results" / "history_test"
+OUT = ROOT / "results" / "checks"
 
 
 def collect(n=48, map_name="validation-mazes-seed-000", steps=(30, 34), count=200):
