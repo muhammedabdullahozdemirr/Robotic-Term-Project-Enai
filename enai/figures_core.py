@@ -7,8 +7,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from enai.core_report import RHOS, boot_ratio, collect, paired, per_scenario
-from enai.night_report import load
-from enai.core_report import CORE
 from enai.replay import ROOT
 
 FIG = ROOT / "results" / "figures"

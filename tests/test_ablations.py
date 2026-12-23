@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from enai.ablations import ACT0, GREEDY_NONE, PAD, AblObs, abl_hook, continuation_hist, run_ablation
+from enai.ablations import ACT0, GREEDY_NONE, PAD, abl_hook, continuation_hist, run_ablation
 from enai.belief import m1_global
 from enai.replay import continuation, load_algo, load_scenario, positions
 

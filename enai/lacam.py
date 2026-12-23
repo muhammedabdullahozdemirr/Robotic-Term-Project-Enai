@@ -2,7 +2,6 @@ import ctypes
 import os
 import tempfile
 import time
-from pathlib import Path
 
 from enai.upstream import ROOT
 

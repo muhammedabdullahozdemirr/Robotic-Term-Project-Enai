@@ -2,7 +2,7 @@ import argparse
 import json
 import shutil
 
-from enai.replay import SUITES, load_algo, make_scenario, out_dir, save_scenario, scenario_path, suite_model
+from enai.replay import load_algo, make_scenario, out_dir, save_scenario, scenario_path, suite_model
 
 AGENTS = {"warehouse": (64, 128), "mazes": (32, 48), "random": (32, 64), "warehouse_2m": (128,)}
 
