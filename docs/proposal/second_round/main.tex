@@ -1,0 +1,462 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{mathptmx}
+\usepackage{courier}
+\usepackage[top=2.0cm,bottom=2.2cm,left=1.7cm,right=1.7cm,columnsep=0.65cm]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage[colorlinks=true,urlcolor=blue,linkcolor=black,citecolor=black]{hyperref}
+\usepackage{xurl}
+\urlstyle{same}
+
+\setlist{nosep,leftmargin=*}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection.}{0.5em}{}
+\titlespacing*{\section}{0pt}{9pt}{4pt}
+\setlength{\textfloatsep}{10pt}
+\setlength{\dbltextfloatsep}{10pt}
+\setlength{\abovecaptionskip}{5pt}
+\setlength{\belowcaptionskip}{0pt}
+
+\title{\vspace{-1.1cm}\Large\textbf{When a Robot Breaks Down: Breakdown-Aware Observations for\\Learned Decentralized Multi-Robot Pathfinding}}
+\author{\normalsize Team EnAi\\[2pt]
+\normalsize Muhammed Furkan Şıhanoğlu (150220301), Muhammed Abdullah Özdemir (150220340),\\
+\normalsize Muhammed Hasan Bilal Cebeci (150220339)}
+\date{\vspace{-0.8cm}}
+
+\begin{document}
+\maketitle
+
+\section{Problem Description and Primary Reference Paper}
+
+In automated warehouses many mobile robots share the same aisles. Each robot must reach its goal without
+colliding with the others. This is the multi-agent pathfinding (MAPF) problem~\cite{stern2019}. Most MAPF
+solvers assume that every robot executes its moves. In practice a robot can stop, for example because of a low
+battery or a blocked wheel. A stopped robot is an obstacle that is not on the map. We study \emph{how a
+learned, decentralized MAPF policy behaves when some robots break down during execution, and how much of the
+lost performance can be recovered without retraining the policy.}
+
+Our primary reference paper is \textbf{MAPF-GPT} by Andreychuk et al.~\cite{mapfgpt} (AAAI 2025). One
+transformer policy controls every robot. A robot sees an $11\times11$ window around itself and picks one of five
+actions at each step. The observation has 256 tokens. Of these, 121 give the
+\emph{cost-to-go} of the cells in the window, which is the shortest-path distance to the goal relative to the
+robot's own cell, and 135 describe up to 13 nearby robots (position, goal, last five actions and the
+\emph{greedy action} that reduces the cost-to-go). The policy is trained only by imitation learning on 1 billion
+observation-action pairs from the centralized solver LaCAM~\cite{lacam,lacamstar}. The authors release models
+with 2M, 6M and 85M parameters. These models outperform the learned solvers DCC~\cite{dcc} and
+SCRIMP~\cite{scrimp} on the Random and Mazes maps of the POGEMA benchmark~\cite{pogema}.
+
+We chose it because it is a recent paper on multi-robot coordination from an approved venue, and because
+its code and weights are public~\cite{mapfgptcode} and run on our laptops. It has 74 citations on Google
+Scholar (December 2026).
+
+\section{Environment, Benchmark and Dataset}
+
+\textbf{Environment:} We use POGEMA~\cite{pogema} with the official code and evaluation configurations of
+MAPF-GPT. There are three map sets: Warehouse ($33\times46$, from~\cite{li2021lifelong}, not used
+for training, our main setting), Mazes and Random ($17\times17$ to $21\times21$, the map types used for
+training). As in the paper, robots stay at their goal and an episode has at most 128 steps. Since we take the released weights, we need no
+training data.
+
+\textbf{Hardware and reproduction:} The authors used NVIDIA GPUs. We only have Apple M4 laptops, so we run
+inference with PyTorch on the Apple GPU (MPS) and do not compare runtimes with the paper. On 200 observations the logits on the Apple GPU and on the
+CPU differ by at most $6.4\times10^{-6}$. We already re-ran the
+released 6M model on the first 32 instances of each set. Random and Puzzles match Table~1 of~\cite{mapfgpt}
+(97.4\% vs.\ 97.6\% and 94.0\% vs.\ 94.0\%). On Warehouse we get 76.6\%, with 59.4\% at 160 robots and
+6.2\% at 192. This agrees with Fig.~3 of the paper (arXiv version, v5), where the 6M model is at about 0.5 and
+0.14 for these two sizes, but not with the 94.1\% in Table~1 (Section~3). Averaged over 32 to 128 robots, the
+range we use, our success rate is 98.4\%. On Mazes we ran all 128 maps and get 85.8\%, which is 11 points
+above Table~1 (74.6\%). The first 32 maps (87.0\%) are not easier than the other 96 (85.4\%). Our settings are
+those of the official configuration, so we cannot explain this difference yet. Before the main experiments we
+will repeat the check with the 2M model, to see whether it comes from the 6M weights or from the evaluation
+setup. All methods use the same weights and settings, so the comparison between them stays fair, but the unknown cause could still change the size of the effects.
+
+\textbf{Breakdown model:} POGEMA has no breakdown model, so we add a thin wrapper around it. A broken robot
+keeps its cell, and each of its actions is replaced by \emph{wait}. Our main case is a \emph{permanent}
+breakdown, and a \emph{temporary} one (frozen for $d=20$ steps) is a smaller second experiment.
+
+\textbf{Scenarios:} Different policies move the robots differently. If we only fixed the robot IDs and the
+breakdown time, a robot would break down at a different place under each method, and the methods would not
+face the same problem. We therefore use a replay protocol (Fig.~\ref{fig:protocol}). For each instance we run
+the unmodified MAPF-GPT once and record its actions. All breakdowns of an episode happen at one step $t_0$.
+Every method first replays the recorded actions, so at $t_0$ all methods are in exactly the same state, with the
+same positions and the same action histories. After $t_0$ each method uses its own policy. Our code
+checks at every replayed step that positions and observation tokens are equal to the recorded ones. $t_0$ is
+sampled from the steps 5 to 40 at which enough robots are still on their way in the recorded run, and the
+$k=\mathrm{round}(\rho N)$ broken robots are sampled among them. If there is no such step, the instance is not
+used and we report it. This rule looks only at the recorded run, so it is the same for all methods. Both
+values of $\rho$ share the same $t_0$, and the broken set for $10\%$ contains the set for $5\%$.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, >={Stealth}]
+  \draw[line width=2pt, black!45] (0,0) -- (3.9,0);
+  \node[above] at (1.9,0.05) {recorded actions, replayed};
+  \node[below] at (0.15,-0.05) {step 0};
+  \draw[dashed] (3.9,-0.5) -- (3.9,0.5);
+  \node[above] at (3.9,0.5) {$t_0$: $k$ robots break down};
+  \node[below] at (3.9,-0.5) {same state for all methods};
+  \draw[thick,->] (3.9,0) -- (5.7,0.5) node[right]{B1 (original)};
+  \draw[thick,->] (3.9,0) -- (5.7,0) node[right]{M1 variants};
+  \draw[thick,->] (3.9,0) -- (5.7,-0.5) node[right]{LaCAM};
+\end{tikzpicture}
+\caption{Replay protocol. All methods share the episode up to $t_0$, where the robot classes are fixed, and
+differ only afterwards.}
+\label{fig:protocol}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\begin{tabular}{@{}c@{\hspace{0.5cm}}c@{}}
+\footnotesize B1 (original MAPF-GPT) & \footnotesize M1 \\[1pt]
+\includegraphics[width=0.42\textwidth]{fig_pogema_B1.pdf} &
+\includegraphics[width=0.42\textwidth]{fig_pogema_M1.pdf}
+\end{tabular}
+\caption{One Warehouse pilot scenario (64 robots, 3 of them broken), 48 steps after the breakdown, drawn with
+the POGEMA renderer. Red: broken robots. Blue: healthy robots. Rings are the goals of robots that have not
+arrived. With B1, 57 of the 61 healthy robots are at their goal and four queue behind a broken robot. With M1
+all 61 have arrived. The submitted archive contains an animation of this episode
+(\texttt{animation\_B1\_M1.mp4}).}
+\label{fig:stall}
+\end{figure*}
+
+\textbf{Robot classes:} For permanent breakdowns every robot gets one class at $t_0$. The classes are the
+same for all methods and are used only for evaluation. No method sees them. The classes are \emph{broken}; \emph{goal-occupied} (healthy, but a broken robot stands on its goal); \emph{disconnected}
+(healthy, but a breadth-first search finds no path to its goal when broken robots are obstacles);
+\emph{reachable} (all other healthy robots). In the Warehouse pilot, 40 of the 41 healthy robots that were not
+reachable had their goal under a broken robot.
+
+\textbf{Solvable instances:} A path for each robot alone does not mean that all robots can reach their goals
+together. Two robots that must pass each other in a dead-end corridor are an example. We therefore also run
+LaCAM from the state at $t_0$, with the broken robots as obstacles and with unchanged goals. If LaCAM returns a
+solution within the remaining $128-t_0$ steps, the instance is solvable for sure, and we call it
+\emph{certified}. If it does not within 10\,s, the instance is \emph{uncertified}: a longer search might still solve it.
+
+\section{Challenges and Limitations of the Reference Paper}
+
+\begin{enumerate}
+  \item \textbf{Only normal execution is evaluated:} In all experiments every robot executes the chosen
+  action, so breakdowns and delays are not studied.
+  \item \textbf{The cost-to-go does not see stopped robots:} In the official code the cost-to-go and the greedy
+  action are computed only from the static obstacles. The greedy action of a robot behind a broken robot can
+  point through it. The cost-to-go is also the input the policy depends on most: in the
+  ablation of the paper, a model trained without it drops from 97.6\% to 25.8\% on Random and from 74.6\% to
+  15.1\% on Mazes.
+  \item \textbf{No stopped robots in the expert data:} The policy has no guarantees and depends on its expert
+  data. There no robot stays stopped away from its goal, so a robot that stops for good is out of distribution.
+  \item \textbf{The history stores chosen actions:} The official code~\cite{mapfgptcode} writes the action
+  chosen by the policy into the action history, also when the environment blocked the move. The history of a
+  robot that keeps trying to enter an occupied cell then says that it moved. We did not find this point in the
+  paper.
+  \item \textbf{The inputs are not equally important:} In the same ablation a model trained without the action
+  history is better than the full model on Mazes (85.8\% vs.\ 74.6\%), and a model without the greedy action drops
+  to 37.6\% there. This suggests that the cost-to-go and the greedy
+  action carry most of the decision.
+  \item \textbf{Some reported results are unclear:} In Fig.~3 of the paper the success
+  rate of the 6M model falls to about 0.5 at 160 robots and 0.14 at 192, and the text says that SCRIMP is better
+  above 128 robots. The six points of this curve average to about 75\%, which is what we measure. Table~1 gives
+  94.1\% for the same model and map set, and we could not find how this value was computed. On Mazes the
+  released weights give a higher success rate than the paper reports (Section~2).
+\end{enumerate}
+Points 1 and 3 lead to our breakdown study. Points 2 and 5 are the reason why M1 changes the cost-to-go and
+the greedy action. Point 4 leads to the history rules in Section~4, and point 6 to our limit of 128 robots.
+Table~\ref{tab:pilot} shows the effect: with 3 of 64 robots broken on Warehouse, episode success drops from 100\% to 59\%. Fig.~\ref{fig:stall} shows one such episode.
+
+\textbf{Relation to earlier work:} Robot failures in MAPF were studied mainly for planners. Okumura and
+Tixeuil~\cite{okumura2023} plan offline: each robot gets a primary path, backup paths and switching rules, so
+that all healthy robots arrive for up to $f$ crashes. A robot detects a crash only on a neighbouring cell, with
+a perfect detector. Fioravantes et al.~\cite{fioravantes2025} study robots that pause and repair a given schedule locally, in
+theory only. Other works make plans or their execution robust to
+delays~\cite{atzmon2020,ma2017delay,hoenig2019,kottinger2024}, or isolate a faulty area in an offline-planned
+fleet~\cite{deadzones}. All of these start from a precomputed plan, and most come with formal guarantees. MAPF-GPT has no plan: each
+robot decides at every step from its local observation. For learned solvers, PRIMAL~\cite{primal} states that
+its policy is robust to agent failures but does not test it, and the Flatland benchmark~\cite{flatland} has
+train malfunctions, but on a rail network. The closest method to ours is STEAM~\cite{steam}. It changes the
+cost-to-go input of MAPF-GPT at test time, without retraining, to reduce congestion among healthy robots. We use
+the same input for a different purpose, to tell the policy where the broken robots are. In our search, which included the papers citing~\cite{mapfgpt,okumura2023,fioravantes2025}, we did not find
+a study that measures a learned MAPF policy under robot breakdowns. The two information questions we ask (who knows
+about a breakdown, and how it is detected) are listed as future work in~\cite{okumura2023}.
+
+\begin{table*}[t]
+\centering\small
+\begin{tabular}{@{}lc ccc ccc@{}}
+\toprule
+ & & \multicolumn{3}{c}{$\rho=5\%$} & \multicolumn{3}{c}{$\rho=10\%$} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}
+Map & Robots & no breakdown & B1 & M1 & no breakdown & B1 & M1 \\
+\midrule
+Warehouse & 64  & 100 / 9.7 & 59 / 11.3 & 100 / 10.0 & 100 / 9.4 & 37 / 13.0 & 100 / 10.1 \\
+Warehouse & 128 & 91 / 19.4 & 12 / 25.4 & 74 / 20.6  & 91 / 19.1 & 2 / 29.7  & 54 / 21.5 \\
+Mazes     & 32  & 89 / 8.5  & 44 / 14.8 & 68 / 12.4  & 89 / 8.5  & 37 / 17.6 & 58 / 14.1 \\
+Mazes     & 48  & 80 / 18.9 & 26 / 26.5 & 51 / 23.8  & 81 / 18.4 & 9 / 37.1  & 33 / 30.3 \\
+\bottomrule
+\end{tabular}
+\caption{Pilot results (6M, 32 scenarios, three sampling seeds). Each cell is episode success in \% / cost per
+reachable robot. ``No breakdown'' is B1 in the same episode without broken robots, scored on the robots that are reachable in the breakdown scenario. M1
+is a first version with global, reported information.}
+\label{tab:pilot}
+\end{table*}
+
+\section{Proposed Method and Contributions}
+
+We keep the MAPF-GPT policy and its weights unchanged and change only what the policy observes.
+
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=0.53cm,y=0.53cm,font=\scriptsize,>={Stealth}]
+\foreach \ox/\ttl in {0/{original cost-to-go},8/{with M1}} {
+  \begin{scope}[xshift=\ox*0.53cm]
+    \fill[black!50] (1,1) rectangle (6,2);
+    \draw[black!35,step=1] (0,0) grid (7,3);
+    \draw[black!70] (0,0) rectangle (7,3);
+    \node[above] at (3.5,3) {\ttl};
+    \foreach \v [count=\c from 0] in {8,7,6,5,4,3,2} \node at (\c+0.5,2.5) {\v};
+    \node at (6.5,1.5) {1};
+    \draw[thick] (0.5,0.5) circle (0.36);
+    \node[below] at (0.5,0) {robot $i$};
+    \node[below] at (3.5,0) {broken};
+    \node[below] at (6.5,0) {goal};
+  \end{scope}
+}
+\node at (0.5,1.5) {7};
+\foreach \v [count=\c from 0] in {6,5,4,3,2,1,0} \node at (\c+0.5,0.5) {\v};
+\draw[thick,densely dashed] (3.5,0.5) circle (0.36);
+\draw[very thick,-{Stealth[length=3.5pt]}] (0.88,0.5) -- (1.2,0.5);
+\begin{scope}[xshift=8*0.53cm]
+  \node at (0.5,1.5) {9};
+  \fill[black!50] (3,0) rectangle (4,1);
+  \foreach \v/\c in {10/0,11/1,12/2,2/4,1/5,0/6} \node at (\c+0.5,0.5) {\v};
+  \node[white] at (3.5,0.5) {\normalsize$\infty$};
+  \draw[very thick,-{Stealth[length=3.5pt]}] (0.5,0.88) -- (0.5,1.2);
+\end{scope}
+\end{tikzpicture}
+\caption{M1 on a small example. Numbers are distances to the goal, dark cells are obstacles. Without M1 the
+greedy action of robot $i$ (arrow) points towards the broken robot. With M1 the cell of the broken robot has
+infinite weight, and the way around becomes the shortest path.}
+\label{fig:m1}
+\end{figure}
+
+\textbf{(M1) Breakdown-aware cost-to-go:} Each robot $i$ has a set $B_i$ of robots that it believes to be
+broken. In the notation of~\cite{steam}, every cell has a traversal weight and static obstacles have infinite
+weight. M1 gives infinite weight to the cells of the robots in $B_i$ and recomputes the cost-to-go and greedy
+action of robot $i$ (Fig.~\ref{fig:m1}). Our hypothesis is that the policy then treats a broken robot like a wall, which it already
+handles, so that no retraining is needed. The ablations test this. Four rules keep the observation consistent.
+(i)~The action histories are kept when the map changes. (ii)~The official code writes the action chosen by the
+policy into the history, even when a collision blocked the move. We keep this for healthy robots, so without
+breakdowns our code gives exactly the original observations, and a test checks this. For a broken robot we
+write the executed action (wait), in all methods including the baseline. Our logs store chosen and executed
+actions separately. (iii)~A robot never treats its own cell as an obstacle. (iv)~If the goal of robot $i$ has
+no path once the cells of $B_i$ are obstacles, robot $i$ keeps its goal and uses the original cost-to-go. This
+rule reads only $B_i$, so it needs no information that robot $i$ does not have. A broken robot stays visible in the nearby-robot
+tokens.
+
+\textbf{Who knows about a breakdown:} \emph{Global}: a fleet server holds one set and sends it to all robots
+at every step, so all $B_i$ are equal. This is a stronger assumption than in the paper, where the robots share
+only the static map. \emph{Local}: there is no fleet-wide communication. A robot can add another robot to $B_i$
+only while that robot is inside its $11\times11$ window. $B_i$ stores the robot's ID and cell. The entry stays
+when the robot leaves the window, and it is removed when robot $i$ sees that this robot is no longer in that
+cell.
+
+\textbf{How a breakdown is detected (M2):} \emph{Reported}: a broken robot shows a fault signal. The server
+reads it at $t_0$ (global), or a robot reads it when the broken robot is in its window (local).
+\emph{Inferred}: there is no signal. A robot is suspected if it is not at its goal and has not moved for
+$T\in\{3,5,8\}$ steps. The server counts this from all positions (global), or each robot counts it for the robots in its window (local). A local count uses only consecutive steps in which the robot is seen and restarts when it leaves the window. Standing still does not prove a breakdown, because a healthy robot may wait to
+let another one pass. So this is only a suspicion, and it is removed as soon as the robot is seen to move. The
+same rule removes a temporarily broken robot after it recovers. A false suspicion changes the map of other
+robots and can cause more waiting. We measure this with the inferred variants at $\rho=0$.
+
+\textbf{Implementation:} The global, reported M1 already runs without changes to the official code. The other
+variants need one obstacle map per robot. We measured that this adds about 0.13\,s per step for 128 robots,
+less than one model step.
+
+\textbf{Expected contributions:} (1)~A reproducible protocol to test learned MAPF policies under breakdowns,
+and a measurement of how much MAPF-GPT degrades. (2)~A fix that needs no training, and a measurement of how
+much it recovers. (3)~A comparison of information settings (global or local, reported or inferred).
+
+\section{Research Questions and Evaluation Plan}
+
+\begin{itemize}
+  \item \textbf{RQ1:} How much does MAPF-GPT degrade when robots break down, and how does this depend on the
+  map type, the number of robots, the share of broken robots and the model size?
+  \item \textbf{RQ2:} How much of this loss does M1 recover? How close does it get to the behaviour without
+  breakdowns and to LaCAM, and where do the remaining failures come from?
+  \item \textbf{RQ3:} How much of the gain remains when the information is local instead of global, and
+  inferred instead of reported? What do false suspicions cost?
+  \item \textbf{RQ4 (secondary):} Do these answers also hold for temporary breakdowns?
+\end{itemize}
+
+\textbf{Hypotheses:} \emph{H1} (RQ1): with 5\% broken robots, B1 loses at least 20 points of episode success in
+every core setting. \emph{H2} (RQ2): M1 with global reported information wins back at least half of this loss
+on Warehouse and at least a quarter on Mazes, and its cost is lower than that of B1 in every core setting.
+\emph{H3} (RQ3): local reported M1 keeps at least half of the gain of global reported M1, and at $\rho=0$ the
+inferred variants lose at most 5 points of episode success against B1. \emph{H4} (RQ4): for temporary breakdowns M1 loses at most 5 points of episode success against B1. A hypothesis is supported when the mean reaches its threshold; for H1 and H2 the 95\% interval of the paired difference must also exclude zero. The thresholds of H1 and H2 were set after the pilot (Table~\ref{tab:pilot}), so the final runs confirm them on the same instances and are not an independent test. For H3 and H4 we have no data yet, and the thresholds are our expectation.
+
+\textbf{Methods:} B1 is MAPF-GPT with its original observations, apart from rule (ii) for broken robots. M1 runs with global reported, local reported, global inferred and local
+inferred information. LaCAM~\cite{lacamstar}, the solver the authors used as expert, starts at $t_0$ with full
+knowledge and a 10\,s limit. It is a centralized reference, and its solution is not guaranteed to be optimal.
+We compare with LaCAM only on certified instances and only by cost, since it solves these by definition. We do not re-run DCC and SCRIMP, which were not designed for breakdowns. Every table also reports the run without
+breakdowns ($\rho=0$): the same episode continues from $t_0$ with no broken robot, and it is scored on the same
+robots as the breakdown scenario.
+
+\textbf{Settings:} Our core experiments use Warehouse (32 seeds; 64 and 128 robots) and Mazes (32 maps; 32 and
+48 robots) with $\rho\in\{0,5\%,10\%\}$ and the 6M model. Random (32 maps; 32 and 64 robots), the 2M model on
+Warehouse and temporary breakdowns come second.
+
+\textbf{Metrics:} For permanent breakdowns all metrics use the robot classes fixed at $t_0$, and broken robots
+are not counted. \emph{Reached fraction}: share of robots at their goal at the end, reported over all healthy
+robots and over the reachable robots only. \emph{Episode success}: all reachable robots are at their goal.
+\emph{Strict success}: all healthy robots are at their goal, reported only on certified instances. \emph{Cost
+per robot}: the step at which a robot arrives and stays, counted from $t_0$ (0 if it is already there). A robot
+that does not arrive gets the remaining budget $128-t_0$. \emph{Stalled robots}: healthy robots that are not at
+their goal and whose shortest-path distance to it on the static map did not decrease in the last 32 steps. This
+is weaker than a deadlock, because a robot can stall for other reasons. For each stalled robot we record the
+distance to the nearest broken robot. This shows which stalls are close to a breakdown but does not prove the
+cause, so we compare with the stalls in the $\rho=0$ run. \emph{Detection}, per robot and step after $t_0$:
+precision and recall of the suspected set against the true broken set. The delay is the number of steps until
+a broken robot is first suspected, or the remaining budget if it never is. For local variants we score each
+robot's set against the broken robots that were in its window. We also report runtime.
+
+\textbf{Temporary breakdowns} use a simpler evaluation. After the frozen robots recover, no goal stays blocked, although the remaining steps may be too few. So there are no classes and no certificate, all robots are counted, and the frozen time is part
+of the cost.
+
+\textbf{Reporting:} The main results use all instances and the reachable robots. Strict success on certified
+instances is a second view. We do not use it alone, because in our pilot the certified instances were easier
+than the others. The policy samples its actions, and in the pilot the success of up to 14 of 32 scenarios
+changed with the sampling seed. So we run every scenario with three sampling seeds, shared by all methods. We
+first average per scenario and then report the mean and 95\% confidence interval over scenarios. Differences
+between methods are paired by scenario.
+
+\textbf{Pilot:} We already implemented the protocol and a first M1 (Table~\ref{tab:pilot}). M1 is better than
+B1 in all eight settings. The paired cost difference (M1 minus B1, with 95\% interval) is between $-1.3\pm0.5$
+and $-8.2\pm1.5$ on Warehouse and between $-2.4\pm1.6$ and $-6.8\pm2.4$ on Mazes. On Warehouse with 64 robots
+M1 reaches the success of the run without breakdowns, and its cost is 0.36 and 0.65 steps higher (paired difference). With 128 robots
+and on Mazes it wins back only a part of the loss. One thing differs from the final protocol: $t_0$ was sampled
+without the condition from Section~2, so four Mazes scenarios had fewer broken robots than planned. In the 177
+Warehouse and Mazes instances where every healthy robot had a path to its goal, LaCAM always found a joint
+solution.
+
+\textbf{Ablations:} We switch rule (iii) off, write the chosen instead of the executed action into the history of broken robots, hide broken robots in the nearby-robot tokens, change only the
+cost-to-go or only the greedy-action tokens, and vary $T$ and the model size.
+
+\section{Limitations}
+
+Our breakdown model is simple. A broken robot stops in its cell, so robots that move wrongly or send wrong
+information are not covered, and all breakdowns of an episode happen at one step. The reported variants assume a fault signal that other robots can read. In the local variants a robot learns that another robot has recovered only when it sees its cell again. M1 cannot help a robot whose goal lies under a broken robot or
+whose path is cut. With a permanent breakdown these robots cannot arrive, and we report them as their own classes. The LaCAM certificate
+works in one direction only, so an uncertified instance may still be solvable. The inferred variants can
+suspect healthy robots that only wait. We measure this cost but do not remove it. Finally, we test one policy
+in a grid simulation with at most 128 robots, because the 6M model already fails often above that.
+
+\section{Team Roles and Individual Contributions}
+
+\begin{itemize}
+  \item \textbf{M. Hasan Bilal Cebeci:} scenario generation and replay protocol on all maps, robot classes,
+  LaCAM reference and certificates. Runs the RQ1 experiments and the analysis of stalled robots.
+  \item \textbf{M. Abdullah Özdemir:} M1 in the observation pipeline, global and local information. Runs the
+  RQ2 experiments, the global vs.\ local part of RQ3 and the M1 ablations.
+  \item \textbf{M. Furkan Şıhanoğlu:} inferred detection (M2) and detection metrics. Runs the reported vs.\
+  inferred part of RQ3, the false-suspicion experiment at $\rho=0$ and the temporary breakdowns (RQ4).
+\end{itemize}
+All members share the analysis, the report and the presentation. The protocol, the certificates and the first
+M1 are done. The other variants follow until mid-December, the experiments and the analysis after that.
+
+\vspace{3pt}
+\noindent\textit{Note: Generative AI tools assisted with drafting and language editing. The authors checked the content.}
+
+\clearpage
+\begin{thebibliography}{99}
+\small
+
+\bibitem{mapfgpt}
+A.~Andreychuk, K.~Yakovlev, A.~Panov, and A.~Skrynnik, ``MAPF-GPT: Imitation learning for multi-agent
+pathfinding at scale,'' in \emph{Proc. AAAI Conf. Artificial Intelligence}, vol.~39, no.~22, 2025,
+pp.~23126--23134. \url{https://doi.org/10.48550/arXiv.2409.00134}
+
+\bibitem{mapfgptcode}
+A.~Andreychuk, K.~Yakovlev, A.~Panov, and A.~Skrynnik, ``MAPF-GPT: Official implementation,'' GitHub repository,
+2025. [Online]. Available: \url{https://github.com/CognitiveAISystems/MAPF-GPT}
+
+\bibitem{pogema}
+A.~Skrynnik, A.~Andreychuk, A.~Borzilov, A.~Chernyavskiy, K.~Yakovlev, and A.~Panov, ``POGEMA: A benchmark
+platform for cooperative multi-agent pathfinding,'' in \emph{Proc. Int. Conf. Learning Representations
+(ICLR)}, 2025. \url{https://doi.org/10.48550/arXiv.2407.14931}
+
+\bibitem{stern2019}
+R.~Stern \emph{et al.}, ``Multi-agent pathfinding: Definitions, variants, and benchmarks,'' in \emph{Proc.
+12th Annual Symposium on Combinatorial Search (SoCS)}, 2019, pp.~151--158. \url{https://doi.org/10.48550/arXiv.1906.08291}
+
+\bibitem{li2021lifelong}
+J.~Li, A.~Tinka, S.~Kiesel, J.~W.~Durham, T.~K.~S.~Kumar, and S.~Koenig, ``Lifelong multi-agent path finding in
+large-scale warehouses,'' in \emph{Proc. AAAI Conf. Artificial Intelligence}, vol.~35, no.~13, 2021,
+pp.~11272--11281. \url{https://doi.org/10.48550/arXiv.2005.07371}
+
+\bibitem{lacam}
+K.~Okumura, ``LaCAM: Search-based algorithm for quick multi-agent pathfinding,'' in \emph{Proc. AAAI Conf.
+Artificial Intelligence}, vol.~37, no.~10, 2023, pp.~11655--11662. \url{https://doi.org/10.48550/arXiv.2211.13432}
+
+\bibitem{lacamstar}
+K.~Okumura, ``Engineering LaCAM*: Towards real-time, large-scale, and near-optimal multi-agent pathfinding,'' in
+\emph{Proc. 23rd Int. Conf. Autonomous Agents and Multiagent Systems (AAMAS)}, 2024, pp.~1501--1509. \url{https://www.ifaamas.org/Proceedings/aamas2024/pdfs/p1501.pdf}
+
+\bibitem{okumura2023}
+K.~Okumura and S.~Tixeuil, ``Fault-tolerant offline multi-agent path planning,'' in \emph{Proc. AAAI Conf.
+Artificial Intelligence}, vol.~37, no.~10, 2023, pp.~11647--11654. \url{https://doi.org/10.48550/arXiv.2211.13908}
+
+\bibitem{fioravantes2025}
+F.~Fioravantes, D.~Knop, N.~Melissinos, and M.~Opler, ``When agents break down in multiagent path finding,''
+arXiv preprint arXiv:2508.03777, 2025. \url{https://doi.org/10.48550/arXiv.2508.03777}
+
+\bibitem{atzmon2020}
+D.~Atzmon, R.~Stern, A.~Felner, G.~Wagner, R.~Barták, and N.-F.~Zhou, ``Robust multi-agent path finding and
+executing,'' \emph{Journal of Artificial Intelligence Research}, vol.~67, pp.~549--579, 2020. \url{https://doi.org/10.1613/jair.1.11734}
+
+\bibitem{ma2017delay}
+H.~Ma, T.~K.~S.~Kumar, and S.~Koenig, ``Multi-agent path finding with delay probabilities,'' in \emph{Proc.
+AAAI Conf. Artificial Intelligence}, 2017, pp.~3605--3612. \url{https://doi.org/10.48550/arXiv.1612.05309}
+
+\bibitem{hoenig2019}
+W.~Hönig, S.~Kiesel, A.~Tinka, J.~W.~Durham, and N.~Ayanian, ``Persistent and robust execution of MAPF
+schedules in warehouses,'' \emph{IEEE Robotics and Automation Letters}, vol.~4, no.~2, pp.~1125--1131, 2019. \url{https://doi.org/10.1109/LRA.2019.2894217}
+
+\bibitem{kottinger2024}
+J.~Kottinger, T.~Geft, S.~Almagor, O.~Salzman, and M.~Lahijanian, ``Introducing delays in multi-agent path
+finding,'' in \emph{Proc. Int. Symposium on Combinatorial Search (SoCS)}, vol.~17, 2024, pp.~37--45. \url{https://doi.org/10.48550/arXiv.2307.11252}
+
+\bibitem{deadzones}
+N.~Ogorelysheva, F.~Howar, and J.-J.~Chen, ``No need to stop the fleet: Localized anomaly isolation via dead
+zones in AGV fleets,'' in \emph{Proc. 8th Int. Workshop on Formal Methods for Autonomous Systems (FMAS)},
+EPTCS vol.~457, 2026, pp.~163--181. \url{https://doi.org/10.48550/arXiv.2610.08524}
+
+\bibitem{steam}
+M.~Feng, M.~Zhang, S.~Li, and X.~Yin, ``STEAM: A training-free congestion-aware enhancement framework for
+decentralized multi-agent path finding,'' arXiv preprint arXiv:2605.20929, 2026. \url{https://doi.org/10.48550/arXiv.2605.20929}
+
+\bibitem{primal}
+G.~Sartoretti, J.~Kerr, Y.~Shi, G.~Wagner, T.~K.~S.~Kumar, S.~Koenig, and H.~Choset, ``PRIMAL: Pathfinding via
+reinforcement and imitation multi-agent learning,'' \emph{IEEE Robotics and Automation Letters}, vol.~4, no.~3,
+pp.~2378--2385, 2019. \url{https://doi.org/10.48550/arXiv.1809.03531}
+
+\bibitem{flatland}
+S.~Mohanty \emph{et al.}, ``Flatland-RL: Multi-agent reinforcement learning on trains,'' arXiv preprint
+arXiv:2012.05893, 2020. \url{https://doi.org/10.48550/arXiv.2012.05893}
+
+\bibitem{dcc}
+Z.~Ma, Y.~Luo, and J.~Pan, ``Learning selective communication for multi-agent path finding,'' \emph{IEEE
+Robotics and Automation Letters}, vol.~7, no.~2, pp.~1455--1462, 2022. \url{https://doi.org/10.48550/arXiv.2109.05413}
+
+\bibitem{scrimp}
+Y.~Wang, B.~Xiang, S.~Huang, and G.~Sartoretti, ``SCRIMP: Scalable communication for reinforcement- and
+imitation-learning-based multi-agent pathfinding,'' in \emph{Proc. IEEE/RSJ Int. Conf. Intelligent Robots and
+Systems (IROS)}, 2023. \url{https://doi.org/10.48550/arXiv.2303.00605}
+
+\end{thebibliography}
+
+\end{document}

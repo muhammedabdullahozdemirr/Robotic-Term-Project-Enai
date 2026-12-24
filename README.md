@@ -28,6 +28,7 @@ enai/
 tests/       pytest tests (47)
 scripts/     run_all.sh (all experiments in run order), make_zip.sh (submission archive)
 env/         overrides.txt (pogema pins), requirements.lock.txt (exact environment of all runs)
+docs/proposal/  first_round/ and second_round/ (submitted) project proposal
 results/
   scenarios/<suite>/   breakdown scenarios, LaCAM certificates (feasibility.jsonl), LaCAM no-breakdown costs
   episodes/<suite>/    one row per episode, all methods
