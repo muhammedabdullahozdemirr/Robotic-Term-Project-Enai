@@ -19,7 +19,7 @@ files() {
 keep() {
   grep -v -E '(^|/)(CLAUDE\.md|\.claude/|local/|\.git/)' |
     grep -v -E '\.md$|_detect\.jsonl$|\.(pt|pth|ckpt|safetensors)$|(^|/)weights/' || true
-  printf 'README.md\n'
+  printf 'README.md\n%s/README.md\n' "$UP"
 }
 
 if [ $LIST = 1 ]; then files | keep | sort -u; exit 0; fi
