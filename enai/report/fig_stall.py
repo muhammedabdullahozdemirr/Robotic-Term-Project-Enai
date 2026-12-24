@@ -70,7 +70,7 @@ def main():
     name = f"stall_N{a.n}_seed{a.seed:03d}_rho{a.rho}_step{step}"
     fig.savefig(OUT / f"{name}.pdf")
     info = dict(n=a.n, seed=a.seed, rho=a.rho, t0=sc["t0"], step=step, k=k, healthy=a.n - len(broken),
-                at_goal=got, B1_counts=c["B1"], M1_counts=c["M1"], file=str(OUT / f"{name}.pdf"))
+                at_goal=got, B1_counts=c["B1"], M1_counts=c["M1"], file=str((OUT / f"{name}.pdf").relative_to(ROOT)))
     (OUT / f"{name}.json").write_text(json.dumps(info))
     print(json.dumps(info))
 
