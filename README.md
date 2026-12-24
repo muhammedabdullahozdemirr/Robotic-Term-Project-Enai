@@ -21,7 +21,7 @@ enai/
              aggregate.py (per-scenario means, paired differences)
   run/       make_scenarios.py, runner.py (B1 and M1 episodes), core.py (information variants), ablation_runs.py,
              hidden_temporary.py, step_timing.py
-  report/    tables.py (T1-T9), figures_core.py; fig_stall.py, fig_pogema.py, video_pogema.py (one scene,
+  report/    tables.py (T1-T10), figures_core.py; fig_stall.py, fig_pogema.py, video_pogema.py (one scene,
              --methods B1 M1 GN HD, M1 = the table method; shared choice in methods.py)
   repro/     reproduce.py, summarize_reproduction.py (paper reproduction), device_check.py (MPS vs CPU)
   checks/    history_sensitivity.py (does the model use the action history), mechanism.py (wait rates near broken robots)
@@ -32,7 +32,7 @@ docs/proposal/  first_round/ and second_round/ (submitted) project proposal
 results/
   scenarios/<suite>/   breakdown scenarios, LaCAM certificates (feasibility.jsonl), LaCAM no-breakdown costs
   episodes/<suite>/    one row per episode, all methods
-  final/               tables T1-T9 (CSV + vector PDF)
+  final/               tables T1-T10 (CSV + vector PDF)
   figures/  reproduction/  checks/
   archive/pilot_v1/    pilot rows before the final protocol (used only by two tests, not by the tables)
   archive/figures_pilot/  first scene figure, drawn with the pilot M1
@@ -87,6 +87,7 @@ that are already in its output file, so with the committed results nothing is re
 | T7 | remaining failures, distance to broken robots, LaCAM cost gap | 3, 4, 7, 8 | shared with T1 |
 | T8 | hypotheses H1-H4 | inputs of T1, T2, T5 | - |
 | T9 | runtime per step | 14 | 10 min |
+| T10 | reached fraction (all healthy and reachable robots), strict success on certified instances | inputs of T1 | - |
 
 Tables from the committed results (about 10 s), then the figures (about 8 min):
 
@@ -131,6 +132,11 @@ python -m pytest
   reachable in the breakdown scenario.
 - **Streams:** every scenario is run with up to three sampling streams (sampler reseeded at t0). Means are taken over
   streams inside a scenario first, then over scenarios.
+- **Reached fraction:** share of robots at their goal at the end; T10 gives it over all healthy robots and over
+  reachable robots only.
+- **Strict success:** all healthy robots (not only the reachable ones) are at their goal. T10 reports it only on
+  LaCAM-certified instances. A certificate needs every healthy robot to reach its goal, so there strict success and
+  success are the same number.
 - **Paired difference:** per scenario, A - B on the streams both methods share, then mean over scenarios.
 - **Recovered share:** (M1 - B1) / (no breakdown - B1) in success, on the streams all three have.
 - **95 % CI:** success rates and shares use a percentile bootstrap over scenarios (2000 samples); costs and paired

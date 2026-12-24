@@ -419,6 +419,14 @@ def t7():
         R = reachable(suite, ns, seeds)
         zero = {(r["n"], r["seed"], r["stream"]): r for r in all_rows if r["rho"] == "0" and r["method"] == "B1"}
         for n in ns:
+            z = [r for (n_, _, _), r in sorted(zero.items()) if n_ == n]
+            if z:
+                zf = [r for r in z if not r["reach_all"]]
+                zs = [sum(r["stalled"].values()) for r in z]
+                rows.append([title, n, 0, NAME["B1"], len(z), len({r["stream"] for r in z}), len(zf), "",
+                             np.mean([sum(1 for c in r["cost"].values() if c >= r["budget"]) for r in zf])
+                             if zf else 0.0, np.mean([sum(r["stalled"].values()) for r in zf]) if zf else 0.0,
+                             sum(zs), *[0] * len(BINS), sum(zs), "", "", "", "", "", "", ""])
             for rho in RHOS:
                 for m in ("B1", "M1", "GN", "HD"):
                     eps = [r for r in all_rows if r["n"] == n and r["rho"] == rho and r["method"] == m]
@@ -590,10 +598,68 @@ def t9():
     plt.close(fig)
 
 
+def t10():
+    methods = ("B1", "M1", "GN", "HD")
+    header = ["scenario_set", "map", "N", "rho_pct", "method", "scenarios", "streams",
+              "reached_healthy_pct", "rh_lo", "rh_hi", "reached_reachable_pct", "rr_lo", "rr_hi",
+              "certified_scenarios", "strict_success_cert_pct", "ss_lo", "ss_hi",
+              "episode_success_cert_pct", "es_lo", "es_hi"]
+    rows, plot = [], {g: [] for g in GROUPS}
+    for group, sets in GROUPS.items():
+        for suite, title, ns, seeds in sets:
+            all_rows = [r for f in ("raw.jsonl", "ablations.jsonl") for r in load(CORE / suite / f) if "error" not in r]
+            for n in ns:
+                for rho in RHOS:
+                    pr = {}
+                    for m in methods:
+                        by = defaultdict(list)
+                        for r in all_rows:
+                            if r["n"] == n and r["rho"] == rho and r["method"] == m and r["seed"] in seeds:
+                                by[r["seed"]].append(r)
+                        if not by:
+                            continue
+                        v = {}
+                        for seed, rs in by.items():
+                            nr = rs[0]["n_class"]["reachable"]
+                            nh = nr + rs[0]["n_class"]["goal_occupied"] + rs[0]["n_class"]["disconnected"]
+                            v[seed] = (np.mean([r["reach_frac"] * nr / nh for r in rs]),
+                                       np.mean([r["reach_frac"] for r in rs]),
+                                       rs[0]["certified"],
+                                       np.mean([float(r["strict_all"]) for r in rs]),
+                                       np.mean([float(r["reach_all"]) for r in rs]))
+                        cert = [x for x in v.values() if x[2]]
+                        rh, rr = bci([x[0] * 100 for x in v.values()]), bci([x[1] * 100 for x in v.values()])
+                        ss = bci([x[3] * 100 for x in cert])
+                        rows.append([group, title, n, pct(rho), NAME[m], len(v), len({r["stream"] for rs in by.values()
+                                                                                       for r in rs}),
+                                     *rh, *rr, len(cert), *ss, *bci([x[4] * 100 for x in cert])])
+                        pr[m] = dict(h=rh, s=ss)
+                    plot[group].append((ticklab(title, n, rho), pr))
+    write("T10_reached_strict", header, rows)
+    fig, axes = plt.subplots(2, 2, figsize=(17 * CM, 11 * CM))
+    for c, group in enumerate(("core", "unseen")):
+        labs = [q[0] for q in plot[group]]
+        xs = range(len(labs))
+        for r, key in enumerate(("h", "s")):
+            ax = axes[r, c]
+            points(ax, xs, [q[1] for q in plot[group]], key, methods)
+            ax.set_xticks(list(xs), labs)
+            grid(ax)
+        axes[0, c].set_title(f"{'Core' if group == 'core' else 'Unseen'} scenarios")
+        axes[1, c].set_ylim(-3, 103)
+    axes[0, 0].set_ylabel("Healthy robots at goal (%)")
+    axes[1, 0].set_ylabel("Strict success, certified (%)")
+    h, l = axes[0, 0].get_legend_handles_labels()
+    fig.legend(h, l, loc="upper center", ncol=4, frameon=False)
+    fig.tight_layout(rect=(0, 0, 1, 0.94))
+    fig.savefig(OUT / "T10_reached_strict.pdf")
+    plt.close(fig)
+
+
 def main():
     rng = np.random.default_rng(0)
     OUT.mkdir(parents=True, exist_ok=True)
-    for f in (lambda: t1(rng), t2, t3, t4, t5, lambda: t6(rng), t7, lambda: t8(rng), t9):
+    for f in (lambda: t1(rng), t2, t3, t4, t5, lambda: t6(rng), t7, lambda: t8(rng), t9, t10):
         f()
     print(sorted(p.name for p in OUT.iterdir()))
 
