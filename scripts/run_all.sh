@@ -127,9 +127,13 @@ once results/checks/history_test.json python -m enai.checks.history_sensitivity 
 once results/checks/check_a.jsonl python -m enai.checks.mechanism --part a  # 5 min, CPU
 python -m enai.checks.mechanism --part b  # 64 min, CPU
 
-# 16. Tables and figures (about 2 min)
+# 16. Tables and figures (about 8 min)
 python -m enai.report.tables  # 10 s
 python -m enai.report.figures_core  # 6 s
+T3=(--n 128 --seed 0 --rho 0.1 --methods B1 M1 GN)
 python -m enai.report.fig_stall --k 48  # 30 s
+python -m enai.report.fig_stall "${T3[@]}" --k 88  # 1 min
 python -m enai.report.fig_pogema  # 30 s
+python -m enai.report.fig_pogema "${T3[@]}" --step 120  # 1 min
 python -m enai.report.video_pogema  # 1 min
+python -m enai.report.video_pogema "${T3[@]}"  # 3 min

@@ -1,8 +1,11 @@
 import argparse
 import json
+import os
+from pathlib import Path
 
 import enai.base.replay as rp
-from enai.method.m1 import m1_rough
+import enai.method.ablations as ab
+from enai.report.methods import LABELS, trajectory
 from pogema.svg_animation.animation_drawer import AnimationConfig, AnimationDrawer, GridHolder, SvgSettings
 from pogema.wrappers.animation import AnimationWrapper
 from pogema.wrappers.persistence import AgentState, decompress_history
@@ -29,6 +32,11 @@ def make_env_anim(n, seed, max_steps=rp.MAX_STEPS, map_name=rp.MAP_NAME):
 _orig = rp.make_env
 
 
+def enable_anim():
+    rp.make_env = make_env_anim
+    ab.make_env = make_env_anim
+
+
 def svg(env, broken, cfg, length, colors=None):
     aw, u = _find(env), env.unwrapped
     w = u.grid_config.obs_radius - 1
@@ -47,30 +55,37 @@ def svg(env, broken, cfg, length, colors=None):
 
 def main():
     p = argparse.ArgumentParser()
+    p.add_argument("--suite", default="warehouse")
     p.add_argument("--n", type=int, default=64)
     p.add_argument("--seed", type=int, default=14)
     p.add_argument("--rho", default="0.05")
+    p.add_argument("--stream", type=int, default=0)
+    p.add_argument("--methods", nargs="+", default=["B1", "M1"], choices=list(LABELS))
     p.add_argument("--step", type=int, default=69)
+    p.add_argument("--out", default=str(OUT))
     a = p.parse_args()
-    rp.make_env = make_env_anim
+    out = Path(a.out)
+    enable_anim()
     algo = rp.load_algo()
-    sc = rp.load_scenario(a.n, a.seed)
+    sc = rp.load_scenario(a.n, a.seed, a.suite)
     broken = set(sc["broken"][a.rho])
-    OUT.mkdir(parents=True, exist_ok=True)
-    info = dict(n=a.n, seed=a.seed, rho=a.rho, t0=sc["t0"], step=a.step, broken=sorted(broken), files={})
-    for m, hook in (("B1", None), ("M1", m1_rough)):
+    out.mkdir(parents=True, exist_ok=True)
+    info = dict(suite=a.suite, n=a.n, seed=a.seed, rho=a.rho, stream=a.stream, t0=sc["t0"], step=a.step,
+                broken=sorted(broken), files={})
+    for m in a.methods:
         _envs.clear()
-        tr = rp.continuation(algo, sc, sorted(broken), on_t0=hook)
+        tr = trajectory(algo, sc, sorted(broken), m, a.stream)
         env = _envs[-1]
         last = sc["t0"] + len(tr["positions"]) - 1
-        base = f"pogema_N{a.n}_seed{a.seed:03d}_rho{a.rho}_{m}"
-        frame = OUT / f"{base}_step{a.step}.svg"
+        base = f"pogema_{a.suite}_N{a.n}_seed{a.seed:03d}_rho{a.rho}_s{a.stream}_{m}"
+        frame = out / f"{base}_step{a.step}.svg"
         frame.write_text(svg(env, broken, AnimationConfig(static_frame_idx=min(a.step, last)), last))
-        anim = OUT / f"{base}_anim.svg"
+        anim = out / f"{base}_anim.svg"
         anim.write_text(svg(env, broken, AnimationConfig(), last))
         k = min(a.step, last) - sc["t0"]
         at = sum(tr["positions"][k][i] == tr["goals"][i] for i in range(a.n) if i not in broken)
-        info["files"][m] = dict(frame=str(frame), anim=str(anim), last_step=last, at_goal=at)
+        info["files"][m] = dict(frame=os.path.relpath(frame, rp.ROOT), anim=os.path.relpath(anim, rp.ROOT),
+                                last_step=last, at_goal=at)
     print(json.dumps(info))
 
 

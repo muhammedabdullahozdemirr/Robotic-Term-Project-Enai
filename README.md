@@ -21,7 +21,8 @@ enai/
              aggregate.py (per-scenario means, paired differences)
   run/       make_scenarios.py, runner.py (B1 and M1 episodes), core.py (information variants), ablation_runs.py,
              hidden_temporary.py, step_timing.py
-  report/    tables.py (T1-T9), figures_core.py, fig_stall.py, fig_pogema.py, video_pogema.py
+  report/    tables.py (T1-T9), figures_core.py; fig_stall.py, fig_pogema.py, video_pogema.py (one scene,
+             --methods B1 M1 GN HD, M1 = the table method; shared choice in methods.py)
   repro/     reproduce.py, summarize_reproduction.py (paper reproduction), device_check.py (MPS vs CPU)
   checks/    history_sensitivity.py (does the model use the action history), mechanism.py (wait rates near broken robots)
 tests/       pytest tests (47)
@@ -33,6 +34,7 @@ results/
   final/               tables T1-T9 (CSV + vector PDF)
   figures/  reproduction/  checks/
   archive/pilot_v1/    pilot rows before the final protocol (used only by two tests, not by the tables)
+  archive/figures_pilot/  first scene figure, drawn with the pilot M1
 third_party/MAPF-GPT/  unmodified upstream code, git submodule pinned to d630744
 ```
 
@@ -85,14 +87,17 @@ that are already in its output file, so with the committed results nothing is re
 | T8 | hypotheses H1-H4 | inputs of T1, T2, T5 | - |
 | T9 | runtime per step | 14 | 10 min |
 
-Tables from the committed results (about 10 s), then the figures (about 2 min):
+Tables from the committed results (about 10 s), then the figures (about 8 min):
 
 ```bash
 python -m enai.report.tables
 python -m enai.report.figures_core
 python -m enai.report.fig_stall --k 48
+python -m enai.report.fig_stall --n 128 --seed 0 --rho 0.1 --methods B1 M1 GN --k 88
 python -m enai.report.fig_pogema
+python -m enai.report.fig_pogema --n 128 --seed 0 --rho 0.1 --methods B1 M1 GN --step 120
 python -m enai.report.video_pogema
+python -m enai.report.video_pogema --n 128 --seed 0 --rho 0.1 --methods B1 M1 GN
 ```
 
 Paper reproduction (official eval configs, about 2.8 h): step 1 of `run_all.sh`.

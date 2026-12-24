@@ -1,5 +1,7 @@
 import argparse
 import json
+import os
+from pathlib import Path
 
 import matplotlib
 
@@ -9,8 +11,8 @@ import numpy as np
 from matplotlib.collections import PatchCollection
 from matplotlib.patches import Rectangle
 
-from enai.method.m1 import m1_rough
-from enai.base.replay import ROOT, continuation, load_algo, load_scenario
+from enai.base.replay import ROOT, load_algo, load_scenario
+from enai.report.methods import LABELS, trajectory
 
 OUT = ROOT / "results" / "figures"
 
@@ -48,30 +50,40 @@ def panel(ax, tr, k, broken, title, step):
 
 def main():
     p = argparse.ArgumentParser()
+    p.add_argument("--suite", default="warehouse")
     p.add_argument("--n", type=int, default=64)
     p.add_argument("--seed", type=int, default=14)
     p.add_argument("--rho", default="0.05")
+    p.add_argument("--stream", type=int, default=0)
+    p.add_argument("--methods", nargs="+", default=["B1", "M1"], choices=list(LABELS))
     p.add_argument("--k", type=int, default=None)
+    p.add_argument("--out", default=str(OUT))
     a = p.parse_args()
+    out = Path(a.out)
     algo = load_algo()
-    sc = load_scenario(a.n, a.seed)
+    sc = load_scenario(a.n, a.seed, a.suite)
     broken = sc["broken"][a.rho]
-    trs = {"B1": continuation(algo, sc, broken), "M1": continuation(algo, sc, broken, on_t0=m1_rough)}
+    trs = {m: trajectory(algo, sc, broken, m, a.stream) for m in a.methods}
     c = {m: counts(tr, broken) for m, tr in trs.items()}
-    k = a.k if a.k is not None else min(30, len(c["M1"]) - 1)
+    k = a.k if a.k is not None else min(30, max(len(v) for v in c.values()) - 1)
+    obst = next(iter(trs.values()))["obstacles"]
+    rows = np.where(obst.sum(1) < obst.shape[1])[0]
+    cols = np.where(obst.sum(0) < obst.shape[0])[0]
+    aspect = (rows[-1] - rows[0] + 3) / (cols[-1] - cols[0] + 3)
+    w = 17 / 2.54
     plt.rcParams.update({"font.size": 8, "pdf.fonttype": 42})
-    fig, axes = plt.subplots(1, 2, figsize=(17 / 2.54, 6.5 / 2.54))
+    fig, axes = plt.subplots(1, len(a.methods), figsize=(w, w / len(a.methods) * aspect + 1.6 / 2.54))
     step = sc["t0"] + k
-    got = {m: panel(ax, trs[m], k, set(broken), m, step) for ax, m in zip(axes, ("B1", "M1"))}
+    got = {m: panel(ax, trs[m], k, set(broken), LABELS[m], step) for ax, m in zip(axes, a.methods)}
     h, l = axes[0].get_legend_handles_labels()
     fig.legend(h, l, loc="lower center", ncol=3, fontsize=7, frameon=False, bbox_to_anchor=(0.5, -0.01))
-    fig.tight_layout(rect=(0, 0.06, 1, 1))
-    OUT.mkdir(parents=True, exist_ok=True)
-    name = f"stall_N{a.n}_seed{a.seed:03d}_rho{a.rho}_step{step}"
-    fig.savefig(OUT / f"{name}.pdf")
-    info = dict(n=a.n, seed=a.seed, rho=a.rho, t0=sc["t0"], step=step, k=k, healthy=a.n - len(broken),
-                at_goal=got, B1_counts=c["B1"], M1_counts=c["M1"], file=str((OUT / f"{name}.pdf").relative_to(ROOT)))
-    (OUT / f"{name}.json").write_text(json.dumps(info))
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
+    out.mkdir(parents=True, exist_ok=True)
+    name = f"stall_{a.suite}_N{a.n}_seed{a.seed:03d}_rho{a.rho}_s{a.stream}_{'-'.join(a.methods)}_step{step}"
+    fig.savefig(out / f"{name}.pdf")
+    info = dict(suite=a.suite, n=a.n, seed=a.seed, rho=a.rho, stream=a.stream, t0=sc["t0"], step=step, k=k,
+                healthy=a.n - len(broken), at_goal=got, counts=c, file=os.path.relpath(out / f"{name}.pdf", ROOT))
+    (out / f"{name}.json").write_text(json.dumps(info))
     print(json.dumps(info))
 
 
