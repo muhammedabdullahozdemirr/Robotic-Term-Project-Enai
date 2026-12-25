@@ -51,7 +51,7 @@ git clone --recurse-submodules https://github.com/muhammedabdullahozdemirr/Robot
 cd enai-mapf
 uv venv --python 3.10 .venv
 source .venv/bin/activate
-uv pip install -r env/requirements.lock.txt
+uv pip install -r env/requirements.lock.txt --override env/overrides.txt
 cmake -S third_party/MAPF-GPT/dataset/lacam -B lacam-build -DCMAKE_BUILD_TYPE=Release
 cmake --build lacam-build -j8
 ```
