@@ -23,6 +23,8 @@ lacam-build/
 *.svg
 *.gif
 *.mp4
+!results/figures/pogema_warehouse_N64_seed014_rho0.05_s0_B1-M1.mp4
+!results/figures/pogema_warehouse_N128_seed000_rho0.1_s0_B1-M1-GN.mp4
 !docs/**/*.svg
 
 results/raw/
