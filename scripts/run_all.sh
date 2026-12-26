@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# All experiments in the order they were run. Times: Apple M4, MPS, measured.
+# All experiments in the order they were run. Times: Apple M2 Pro, MPS, measured.
 # Total about 75 h. Episode runs resume: finished episodes are skipped.
 # Steps that would overwrite their output (reproduction, LaCAM certificates, checks) are skipped if it exists.
 set -euo pipefail

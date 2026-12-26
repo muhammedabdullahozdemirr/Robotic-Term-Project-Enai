@@ -44,7 +44,7 @@ Suites: `warehouse` (seeds 0-31, 64 and 128 robots), `mazes` (maps 0-31, 32 and 
 
 ## Setup
 
-Tested on Apple M4, macOS 27.2, Python 3.10.13, uv 0.9.5, torch 2.10 with MPS.
+Tested on Apple M2 Pro, macOS 27.2, Python 3.10.13, uv 0.9.5, torch 2.10 with MPS.
 
 ```bash
 git clone --recurse-submodules https://github.com/muhammedabdullahozdemirr/Robotic-Term-Project-Enai.git enai-mapf
@@ -73,7 +73,7 @@ Notes:
 ## Running
 
 All commands run from the repository root with the venv active. `scripts/run_all.sh` lists every experiment in the
-order it was run, with measured times (about 75 h in total on one M4). Every run command resumes and skips episodes
+order it was run, with measured times (about 75 h in total on one M2 Pro). Every run command resumes and skips episodes
 that are already in its output file, so with the committed results nothing is re-run.
 
 | Table | Content | Inputs (steps in `run_all.sh`) | Time |
@@ -102,6 +102,17 @@ python -m enai.report.video_pogema
 python -m enai.report.video_pogema --n 128 --seed 0 --rho 0.1 --methods B1 M1 GN
 ```
 
+Two videos are committed in `results/figures/` (POGEMA rendering, side-by-side panels, stream 0, steps 0-128):
+
+- `pogema_warehouse_N64_seed014_rho0.05_s0_B1-M1.mp4`: Warehouse, 64 robots, 5 % broken at t0 = 21. B1 fails with
+  robots stuck next to a broken robot; M1 brings all reachable robots to their goals. Made by
+  `python -m enai.report.video_pogema`.
+- `pogema_warehouse_N128_seed000_rho0.1_s0_B1-M1-GN.mp4`: Warehouse, 128 robots, 10 % broken at t0 = 32. B1 and M1
+  (static copy) fail; M1 (no direction) succeeds. Made by
+  `python -m enai.report.video_pogema --n 128 --seed 0 --rho 0.1 --methods B1 M1 GN`.
+
+Broken robots turn red at t0. A panel that finishes early holds its last frame.
+
 Paper reproduction (official eval configs, about 2.8 h): step 1 of `run_all.sh`.
 
 ### Quick check on CPU (about 2 min)
@@ -111,7 +122,8 @@ python -m enai.run.runner --suite warehouse --agents 64 --seeds 2 --rhos 0.05 --
 ```
 
 It runs B1 and M1 on two Warehouse scenarios with 64 robots and 5 % broken robots, and prints success and cost per
-episode.
+episode. On the first run the model weights download from Hugging Face; the "about 2 min" is the time after the
+download has finished.
 
 ### Tests
 
