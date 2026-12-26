@@ -1,4 +1,4 @@
-# Exact environment used for all runs: Python 3.10.13, macOS 27.2 arm64 (Apple M4), uv 0.9.5.
+# Exact environment used for all runs: Python 3.10.13, macOS 27.2 arm64 (Apple M2 Pro), uv 0.9.5.
 # Install: uv pip install -r env/requirements.lock.txt
 absl-py==2.5.1
 annotated-doc==0.0.6

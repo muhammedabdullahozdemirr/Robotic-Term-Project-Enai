@@ -80,7 +80,7 @@ def main():
     r0 = runs[-1]
     total = sum(r["wall_s"] for r in latest.values()) / 3600
     lines += ["", "## Setup", "",
-              f"- Device: Apple M4 ({r0['machine']}), 16 GB, `{r0['device']}`, torch {r0['torch']}.",
+              f"- Device: Apple M2 Pro ({r0['machine']}), 16 GB, `{r0['device']}`, torch {r0['torch']}.",
               f"- Backend: `balanced_dask`, {r0['num_process']} processes. Total wall time: {total:.1f} h.",
               "- pogema `2ed519e`, pogema-toolbox `8556e1f` (see `docs/SETUP.md`).",
               "- Actions are sampled; the MPS random generator differs from CUDA, so exact numbers are not expected to match.",
